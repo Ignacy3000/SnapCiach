@@ -1,5 +1,12 @@
 # Zmiany w SnapCiach
 
+## 0.6.0
+- Nowy wygląd w stylu Fernnote: menu po lewej z animowaną pigułką, duży nagłówek, karty, poświata w tle
+- Czcionki Manrope i Sora, gradientowe przyciski z błyskiem, przełączniki i chipy jak w Fernnote
+- Widoki: Wycinki, Wyślij do, Ustawienia (z płynnym przejściem i kaskadą kart)
+- Karta aktualizacji na dole menu: Sprawdź / Zainstaluj / Co nowego?
+- Nakładka do wycinania w nowych kolorach i z czcionką Manrope
+
 ## 0.5.0
 - Na dole okna: „Sprawdź aktualizacje”, a gdy jest nowa wersja: „Zainstaluj” i „Co nowego?”
 - Okno samo sprawdza aktualizacje zaraz po otwarciu

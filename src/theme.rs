@@ -4,17 +4,18 @@
 pub type Rgb = (u8, u8, u8);
 
 // ── Motyw aplikacji: ciemny fiolet + ciemna czerwień ─────────────────────────
-pub const BG: Rgb = (0x1B, 0x0E, 0x26); // tło paska narzędzi
-pub const BG_BORDER: Rgb = (0x3E, 0x20, 0x55); // obwódka / separatory
-pub const HOVER: Rgb = (0x3A, 0x1F, 0x52); // przycisk pod kursorem
-pub const ICON: Rgb = (0xEE, 0xE6, 0xF5); // ikony i tekst
-pub const CORNER: Rgb = (0xF3, 0xE9, 0xFF); // narożniki zaznaczenia
+// Paleta wspólna z Fernnote (ten sam styl obu aplikacji).
+pub const BG: Rgb = (0x1C, 0x10, 0x23); // tło paneli (Fernnote: --surface-solid)
+pub const BG_BORDER: Rgb = (0x3B, 0x2B, 0x45); // obwódka / separatory (--line-2)
+pub const HOVER: Rgb = (0x34, 0x1A, 0x3E); // przycisk pod kursorem (--surface-2)
+pub const ICON: Rgb = (0xF6, 0xEC, 0xF8); // ikony i tekst (--text)
+pub const CORNER: Rgb = (0xFF, 0xE8, 0xF3); // narożniki zaznaczenia
 
 // ── Kolory akcentu — do wyboru w Ustawieniach (motyw) ────────────────────────
 
 /// (nazwa w ustawieniach, akcent, jasny akcent / ramka, poświata)
 pub const THEMES: [(&str, &str, Rgb, Rgb, Rgb); 5] = [
-    ("bordo", "Bordo i fiolet", (0x8E, 0x1B, 0x30), (0xC4, 0x2B, 0x4A), (0x7A, 0x2E, 0xB0)),
+    ("bordo", "Fernnote", (0xB0, 0x24, 0x9D), (0xE1, 0x1D, 0x48), (0x7C, 0x3A, 0xED)),
     ("fiolet", "Fiolet", (0x5E, 0x2A, 0x91), (0x9D, 0x5B, 0xE0), (0xC4, 0x2B, 0x4A)),
     ("czerwien", "Czerwień", (0x9E, 0x10, 0x20), (0xE0, 0x28, 0x3E), (0xE0, 0x28, 0x3E)),
     ("niebieski", "Niebieski", (0x1F, 0x4F, 0xA8), (0x3D, 0x8B, 0xFF), (0x6B, 0x4F, 0xD8)),
@@ -48,6 +49,11 @@ pub fn accent_light() -> Rgb {
 /// Poświata wokół zaznaczenia.
 pub fn glow() -> Rgb {
     cur().4
+}
+
+/// Gradient przycisków (jak w Fernnote: fiolet → śliwka → karmazyn).
+pub fn gradient() -> [Rgb; 3] {
+    [glow(), accent(), accent_light()]
 }
 
 // ── Kolory do rysowania (klawisze 1–7) ───────────────────────────────────────

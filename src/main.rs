@@ -11,6 +11,7 @@
 
 mod agent;
 mod config;
+mod fonts;
 mod gfx;
 mod icons;
 mod ipc;

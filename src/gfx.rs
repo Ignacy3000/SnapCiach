@@ -215,15 +215,8 @@ pub struct Text {
 
 impl Text {
     pub fn load() -> Self {
-        let candidates = [
-            "C:\\Windows\\Fonts\\seguisb.ttf", // Segoe UI Semibold
-            "C:\\Windows\\Fonts\\segoeui.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        ];
-        let font = candidates.iter().find_map(|p| {
-            let bytes = std::fs::read(p).ok()?;
-            fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()).ok()
-        });
+        // Manrope — ta sama czcionka co w Fernnote (wbudowana w program).
+        let font = fontdue::Font::from_bytes(crate::fonts::MANROPE_BOLD, fontdue::FontSettings::default()).ok();
         Self { font }
     }
 
