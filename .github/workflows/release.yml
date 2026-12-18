@@ -1,0 +1,71 @@
+# Buduje SnapCiach na Windows i dokleja do wydania (Release):
+#   • SnapCiach-Setup.exe — instalator dla ludzi,
+#   • snapciach.exe       — sam program, z którego korzysta cicha aktualizacja.
+#
+# Jak wydać nową wersję: GitHub → Releases → „Draft a new release” → tag np. v0.3.0 → Publish.
+# Po ~5 minutach pliki pojawią się w wydaniu, a zainstalowane SnapCiach same się zaktualizują.
+
+name: Wydanie
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch: # ręczne zbudowanie testowe (pliki w zakładce Actions → Artifacts)
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Numer wersji
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.release.tag_name }}"
+          if ([string]::IsNullOrEmpty($tag)) { $tag = "v0.0.0-test" }
+          $v = $tag.TrimStart('v', 'V')
+          $num = ($v -split '-')[0]
+          (Get-Content Cargo.toml) -replace '^version = ".*"', "version = `"$num`"" | Set-Content Cargo.toml
+          "version=$num" >> $env:GITHUB_OUTPUT
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Budowanie
+        env:
+          SNAPCIACH_REPO: ${{ github.repository }}
+        run: cargo build --release
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Instalator
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.ver.outputs.version }}" installer\snapciach.iss
+          Copy-Item target\release\snapciach.exe dist\snapciach.exe
+
+      - name: Dołącz do wydania
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.release.tag_name }}
+          files: |
+            dist/SnapCiach-Setup.exe
+            dist/snapciach.exe
+
+      - name: Artefakty (budowanie testowe)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SnapCiach
+          path: dist/
