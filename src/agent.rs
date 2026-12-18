@@ -1207,6 +1207,10 @@ impl App {
             "ping" => {
                 let _ = reply.send("pong".into());
             }
+            "version" => {
+                let v = self.update_pending.clone().unwrap_or_else(|| update::VERSION.to_string());
+                let _ = reply.send(v);
+            }
             "snip" => {
                 if self.mode != Mode::Hidden {
                     let _ = reply.send("busy".into());

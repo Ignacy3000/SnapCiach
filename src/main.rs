@@ -38,6 +38,6 @@ fn main() {
             let _ = ipc::send("snip", std::time::Duration::from_secs(3600));
         }
     } else {
-        ui::run();
+        ui::run(has("--restart"));
     }
 }

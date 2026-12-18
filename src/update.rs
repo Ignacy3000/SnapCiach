@@ -15,6 +15,8 @@ const ASSET: &str = "snapciach.exe";
 struct Release {
     tag_name: String,
     #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
     draft: bool,
     #[serde(default)]
     prerelease: bool,
@@ -27,6 +29,13 @@ struct Asset {
     browser_download_url: String,
 }
 
+/// Dostępna nowa wersja (do pokazania w oknie).
+#[derive(Debug, Clone)]
+pub struct Available {
+    pub version: String,
+    pub notes: String,
+}
+
 fn parse_ver(s: &str) -> (u32, u32, u32) {
     let mut it = s.trim().trim_start_matches(['v', 'V']).split(['.', '-']).map(|p| p.parse::<u32>().unwrap_or(0));
     (it.next().unwrap_or(0), it.next().unwrap_or(0), it.next().unwrap_or(0))
@@ -36,15 +45,15 @@ pub fn is_newer(remote: &str, local: &str) -> bool {
     parse_ver(remote) > parse_ver(local)
 }
 
-/// Sprawdza GitHuba; jeśli jest nowsza wersja, pobiera ją i podmienia plik programu.
-/// Zwraca numer nowej wersji (zadziała po ponownym uruchomieniu).
-pub fn check_and_install() -> Result<Option<String>, String> {
-    let Some(repo) = REPO.filter(|r| !r.is_empty()) else { return Ok(None) };
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(120)))
-        .build()
-        .into();
+/// Klient HTTP z certyfikatami systemu Windows (działa też z antywirusami, które
+/// sprawdzają połączenia, i z firmowymi serwerami pośredniczącymi).
+fn http() -> ureq::Agent {
+    let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
+    ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(120))).tls_config(tls).build().into()
+}
 
+fn latest_release(agent: &ureq::Agent) -> Result<Option<Release>, String> {
+    let Some(repo) = REPO.filter(|r| !r.is_empty()) else { return Ok(None) };
     let url = format!("https://api.github.com/repos/{repo}/releases/latest");
     let rel: Release = agent
         .get(&url)
@@ -55,16 +64,32 @@ pub fn check_and_install() -> Result<Option<String>, String> {
         .body_mut()
         .read_json()
         .map_err(|e| e.to_string())?;
-
     if rel.draft || rel.prerelease || !is_newer(&rel.tag_name, VERSION) {
         return Ok(None);
     }
-    let asset = rel
-        .assets
-        .iter()
-        .find(|a| a.name.eq_ignore_ascii_case(ASSET))
-        .ok_or("w wydaniu brakuje snapciach.exe")?;
+    if !rel.assets.iter().any(|a| a.name.eq_ignore_ascii_case(ASSET)) {
+        return Ok(None); // wydanie jeszcze się buduje
+    }
+    Ok(Some(rel))
+}
 
+/// Tylko sprawdza, czy jest nowsza wersja (nic nie pobiera).
+pub fn check() -> Result<Option<Available>, String> {
+    if REPO.is_none() {
+        return Err("ta wersja nie ma włączonych aktualizacji".into());
+    }
+    Ok(latest_release(&http())?.map(|r| Available {
+        version: r.tag_name.trim_start_matches(['v', 'V']).to_string(),
+        notes: r.body.unwrap_or_default().trim().to_string(),
+    }))
+}
+
+/// Sprawdza GitHuba; jeśli jest nowsza wersja, pobiera ją i podmienia plik programu.
+/// Zwraca numer nowej wersji (zadziała po ponownym uruchomieniu).
+pub fn check_and_install() -> Result<Option<String>, String> {
+    let agent = http();
+    let Some(rel) = latest_release(&agent)? else { return Ok(None) };
+    let asset = rel.assets.iter().find(|a| a.name.eq_ignore_ascii_case(ASSET)).ok_or("w wydaniu brakuje snapciach.exe")?;
     let bytes = agent
         .get(&asset.browser_download_url)
         .header("User-Agent", "SnapCiach-updater")
@@ -79,12 +104,18 @@ pub fn check_and_install() -> Result<Option<String>, String> {
     if bytes.len() < 100_000 || &bytes[..2] != b"MZ" {
         return Err("pobrany plik nie wygląda na program".into());
     }
-
     let tmp = std::env::temp_dir().join(format!("snapciach-{}.exe", rel.tag_name.trim_start_matches('v')));
     std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
     let res = self_replace::self_replace(&tmp).map_err(|e| e.to_string());
     let _ = std::fs::remove_file(&tmp);
-    res.map(|_| Some(rel.tag_name))
+    res.map(|_| Some(rel.tag_name.trim_start_matches(['v', 'V']).to_string()))
+}
+
+/// Otwiera okno ponownie (nowa wersja). Stare okno powinno zaraz się zamknąć.
+pub fn restart_window() {
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = std::process::Command::new(exe).arg("--restart").spawn();
+    }
 }
 
 /// Uruchamia nową kopię programu (po aktualizacji). Wywołujący powinien zaraz się zamknąć.

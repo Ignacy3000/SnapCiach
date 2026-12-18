@@ -1,4 +1,4 @@
-; Instalator SnapCiach (Inno Setup 6).
+﻿; Instalator SnapCiach (Inno Setup 6).
 ; Instaluje dla bieżącego użytkownika (bez uprawnień administratora) — dzięki temu
 ; program może sam się aktualizować.
 ; Budowanie: iscc /DAppVersion=0.2.0 installer\snapciach.iss

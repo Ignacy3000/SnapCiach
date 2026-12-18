@@ -223,6 +223,20 @@ enum Msg {
     Thumb(PathBuf, ColorImage),
     Agent(bool),
     IconsReady,
+    UpdChecked(Result<Option<update::Available>, String>),
+    UpdInstalled(Result<Option<String>, String>),
+    AgentVersion(String),
+}
+
+/// Stan aktualizacji pokazywany na dole okna.
+enum Upd {
+    Idle,
+    Checking,
+    Latest,
+    Available(update::Available),
+    Installing,
+    Done(String),
+    Error(String),
 }
 
 struct AppDraft {
@@ -273,6 +287,10 @@ struct WinApp {
     icons: Vec<(SnipMode, TextureHandle)>,
     logo: Option<TextureHandle>,
     scissors: Option<TextureHandle>,
+    upd: Upd,
+    show_notes: bool,
+    /// Wersja programu w tle (jeśli zaktualizował się sam, a okno jest jeszcze stare).
+    agent_version: Option<String>,
 }
 
 fn apply_style(ctx: &egui::Context) {
@@ -434,7 +452,13 @@ impl WinApp {
         let t = tx.clone();
         let c2 = ctx.clone();
         std::thread::spawn(move || {
-            let _ = t.send(Msg::Agent(ipc::ensure_agent()));
+            let ok = ipc::ensure_agent();
+            let _ = t.send(Msg::Agent(ok));
+            if ok {
+                if let Ok(v) = ipc::send("version", Duration::from_secs(2)) {
+                    let _ = t.send(Msg::AgentVersion(v));
+                }
+            }
             c2.request_repaint();
         });
         // Ikonki aplikacji z komputera (w tle).
@@ -478,8 +502,15 @@ impl WinApp {
             icons,
             logo,
             scissors: icon_texture(ctx, "nozyczki", draw_scissors),
+            upd: Upd::Idle,
+            show_notes: false,
+            agent_version: None,
         };
         app.load_app_icons(ctx);
+        // Od razu po otwarciu sprawdź, czy jest nowa wersja.
+        if update::REPO.is_some() {
+            app.check_updates(ctx);
+        }
         app
     }
 
@@ -489,6 +520,123 @@ impl WinApp {
             if let Some(img) = icons::load(&a.name) {
                 let ci = ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
                 self.app_icons.insert(a.name.clone(), ctx.load_texture(format!("app-{}", a.name), ci, egui::TextureOptions::LINEAR));
+            }
+        }
+    }
+
+    fn check_updates(&mut self, ctx: &egui::Context) {
+        self.upd = Upd::Checking;
+        let tx = self.tx.clone();
+        let c2 = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::UpdChecked(update::check()));
+            c2.request_repaint();
+        });
+    }
+
+    fn install_update(&mut self, ctx: &egui::Context) {
+        self.upd = Upd::Installing;
+        self.show_notes = false;
+        let tx = self.tx.clone();
+        let c2 = ctx.clone();
+        std::thread::spawn(move || {
+            // Najpierw przez program w tle (on też uruchomi się w nowej wersji); gdy nie działa — tutaj.
+            let res = match ipc::send("update", Duration::from_secs(300)) {
+                Ok(r) if r.starts_with("new ") => Ok(Some(r[4..].trim_start_matches(['v', 'V']).to_string())),
+                Ok(r) if r == "latest" => Ok(None),
+                Ok(r) => Err(r.trim_start_matches("err ").to_string()),
+                Err(_) => update::check_and_install(),
+            };
+            let _ = tx.send(Msg::UpdInstalled(res));
+            c2.request_repaint();
+        });
+    }
+
+    /// Pasek aktualizacji (prawa strona dolnego paska).
+    fn update_bar(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let time = ctx.input(|i| i.time) as f32;
+        // Program w tle już się zaktualizował, a okno jest stare.
+        if let Some(av) = self.agent_version.clone().filter(|v| update::is_newer(v, update::VERSION)) {
+            if !matches!(self.upd, Upd::Done(_)) {
+                self.upd = Upd::Done(av);
+            }
+        }
+        match &self.upd {
+            Upd::Idle | Upd::Latest | Upd::Error(_) => {
+                if button(ui, "Sprawdź aktualizacje", None, egui::vec2(160.0, 28.0), Kind::Normal).clicked() {
+                    self.check_updates(&ctx);
+                }
+                let (txt, col) = match &self.upd {
+                    Upd::Latest => (format!("Wersja {} · najnowsza", update::VERSION), Color32::from_rgb(0x2F, 0xBF, 0x71)),
+                    Upd::Error(e) => (format!("Wersja {} · {}", update::VERSION, e), MUTED),
+                    _ => (format!("Wersja {}", update::VERSION), MUTED),
+                };
+                ui.label(RichText::new(txt).size(12.5).color(col));
+            }
+            Upd::Checking => {
+                let dots = ".".repeat(1 + (time * 3.0) as usize % 3);
+                ui.label(RichText::new(format!("Sprawdzam aktualizacje{dots}")).size(12.5).color(TEXT));
+                ctx.request_repaint_after(Duration::from_millis(120));
+            }
+            Upd::Available(a) => {
+                let a = a.clone();
+                if button(ui, "Zainstaluj", None, egui::vec2(110.0, 28.0), Kind::Primary).clicked() {
+                    self.install_update(&ctx);
+                }
+                let notes_btn = button(ui, if self.show_notes { "Ukryj zmiany" } else { "Co nowego?" }, None, egui::vec2(110.0, 28.0), Kind::Ghost);
+                if notes_btn.clicked() {
+                    self.show_notes = !self.show_notes;
+                }
+                let pulse = 0.5 + 0.5 * (time * 3.0).sin();
+                let g = ui.painter().layout_no_wrap(format!("Nowa wersja {}", a.version), egui::FontId::proportional(13.5), Color32::WHITE);
+                let (r, _) = ui.allocate_exact_size(g.size() + egui::vec2(24.0, 10.0), Sense::hover());
+                glow(ui.painter(), r, 10.0, c(theme::accent_light()), 0.6 + 0.6 * pulse);
+                ui.painter().rect_filled(r, 10.0, c(theme::HOVER));
+                ui.painter().galley(r.center() - g.size() / 2.0, g, Color32::WHITE);
+                ctx.request_repaint_after(Duration::from_millis(50));
+                // Lista zmian nad paskiem.
+                let t = ctx.animate_bool_with_time(Id::unique("notes"), self.show_notes, 0.18);
+                if t > 0.01 {
+                    let w = 380.0;
+                    let pos = egui::pos2(notes_btn.rect.right() - w, notes_btn.rect.top() - 14.0 - 220.0 * ease(t));
+                    egui::Area::new(Id::unique("notes-area")).order(egui::Order::Foreground).fixed_pos(pos).show(&ctx, |ui| {
+                        ui.set_opacity(t);
+                        egui::Frame::new().fill(CARD_HI).corner_radius(12).stroke(Stroke::new(1.0, c(theme::accent_light()))).inner_margin(14).show(ui, |ui| {
+                            ui.set_width(w - 28.0);
+                            ui.label(RichText::new(format!("Co nowego w {}", a.version)).size(15.0).strong());
+                            egui::ScrollArea::vertical().max_height(150.0).show(ui, |ui| {
+                                let notes = if a.notes.is_empty() { "Poprawki i ulepszenia.".to_string() } else { a.notes.clone() };
+                                for line in notes.lines() {
+                                    let l = line.trim();
+                                    if l.is_empty() || l.starts_with("Pobierz") {
+                                        continue;
+                                    }
+                                    let l = l.trim_start_matches(['-', '*', '#']).trim();
+                                    ui.label(RichText::new(format!("•  {l}")).color(TEXT));
+                                }
+                            });
+                        });
+                    });
+                }
+            }
+            Upd::Installing => {
+                let (r, _) = ui.allocate_exact_size(egui::vec2(140.0, 6.0), Sense::hover());
+                let p = ui.painter();
+                p.rect_filled(r, 3.0, LINE);
+                let x = (time * 0.9).fract();
+                let seg = Rect::from_min_size(egui::pos2(r.left() + (r.width() - 50.0) * x, r.top()), egui::vec2(50.0, r.height()));
+                p.rect_filled(seg, 3.0, c(theme::accent_light()));
+                ui.label(RichText::new("Pobieram i instaluję…").size(12.5).color(TEXT));
+                ctx.request_repaint_after(Duration::from_millis(30));
+            }
+            Upd::Done(v) => {
+                let v = v.clone();
+                if button(ui, "Uruchom ponownie", None, egui::vec2(150.0, 28.0), Kind::Primary).clicked() {
+                    update::restart_window();
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+                ui.label(RichText::new(format!("Zainstalowano wersję {v}")).size(12.5).color(Color32::from_rgb(0x2F, 0xBF, 0x71)));
             }
         }
     }
@@ -1163,26 +1311,7 @@ impl WinApp {
             if toggle(ui, &mut self.cfg.auto_update, "Ciche aktualizacje") {
                 self.mark_dirty();
             }
-            ui.horizontal(|ui| {
-                if button(ui, "Sprawdź aktualizacje", None, egui::vec2(170.0, 32.0), Kind::Normal).clicked() {
-                    let tx = self.tx.clone();
-                    let c2 = ctx.clone();
-                    self.toast("Sprawdzam…");
-                    std::thread::spawn(move || {
-                        let r = ipc::send("update", Duration::from_secs(180)).unwrap_or_else(|e| format!("err {e}"));
-                        let msg = if r == "latest" {
-                            "Masz najnowszą wersję".to_string()
-                        } else if let Some(v) = r.strip_prefix("new ") {
-                            format!("Pobrano {v} — SnapCiach uruchomi się ponownie w tle")
-                        } else {
-                            format!("Aktualizacja: {}", r.trim_start_matches("err "))
-                        };
-                        let _ = tx.send(Msg::Toast(msg));
-                        c2.request_repaint();
-                    });
-                }
-                ui.label(RichText::new(format!("Wersja {}", update::VERSION)).color(MUTED));
-            });
+            ui.label(RichText::new("Ręczne sprawdzanie: na dole okna.").size(12.5).color(MUTED));
             ui.horizontal(|ui| {
                 if button(ui, "Wyczyść historię", None, egui::vec2(140.0, 32.0), Kind::Ghost).clicked() {
                     let _ = std::fs::remove_dir_all(config::history_dir());
@@ -1221,6 +1350,27 @@ impl WinApp {
                 }
                 Msg::Agent(ok) => self.agent_ok = Some(ok),
                 Msg::IconsReady => self.load_app_icons(ctx),
+                Msg::UpdChecked(r) => {
+                    self.upd = match r {
+                        Ok(Some(a)) => {
+                            sounds::play(Sound::Click);
+                            Upd::Available(a)
+                        }
+                        Ok(None) => Upd::Latest,
+                        Err(e) => Upd::Error(e),
+                    }
+                }
+                Msg::UpdInstalled(r) => {
+                    self.upd = match r {
+                        Ok(Some(v)) => {
+                            sounds::play(Sound::Snip);
+                            Upd::Done(v)
+                        }
+                        Ok(None) => Upd::Latest,
+                        Err(e) => Upd::Error(e),
+                    }
+                }
+                Msg::AgentVersion(v) => self.agent_version = Some(v),
             }
         }
         if self.dirty_at.is_some_and(|t| t.elapsed() > Duration::from_millis(700)) {
@@ -1242,7 +1392,7 @@ impl eframe::App for WinApp {
         egui::Panel::top("gora")
             .frame(egui::Frame::new().fill(WIN_BG).inner_margin(egui::Margin { left: 18, right: 18, top: 12, bottom: 10 }))
             .show(ui, |ui| self.header(ui));
-        egui::Panel::bottom("dol").frame(egui::Frame::new().fill(Color32::from_rgb(0x0E, 0x06, 0x14)).inner_margin(egui::Margin::symmetric(18, 7))).show(ui, |ui| {
+        egui::Panel::bottom("dol").frame(egui::Frame::new().fill(Color32::from_rgb(0x0E, 0x06, 0x14)).inner_margin(egui::Margin::symmetric(18, 9)).stroke(Stroke::new(1.0, LINE))).show(ui, |ui| {
             ui.horizontal(|ui| {
                 let (dot, text) = match self.agent_ok {
                     Some(true) => (Color32::from_rgb(0x2F, 0xBF, 0x71), "Działa w tle — skróty aktywne"),
@@ -1254,20 +1404,22 @@ impl eframe::App for WinApp {
                 ui.painter().circle_filled(r.center(), 6.0, alpha(dot, 0.25 * pulse));
                 ui.painter().circle_filled(r.center(), 4.0, dot);
                 ui.label(RichText::new(text).size(12.5).color(MUTED));
-                if let Some((msg, t)) = &self.toast {
-                    let age = t.elapsed().as_secs_f32();
-                    if age < 3.5 {
-                        let a = ease(age / 0.25).min(((3.5 - age) / 0.5).clamp(0.0, 1.0));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    self.update_bar(ui);
+                    ui.add_space(14.0);
+                    if let Some((msg, t)) = &self.toast {
+                        let age = t.elapsed().as_secs_f32();
+                        if age < 3.5 {
+                            let a = ease(age / 0.25).min(((3.5 - age) / 0.5).clamp(0.0, 1.0));
                             let g = ui.painter().layout_no_wrap(msg.clone(), egui::FontId::proportional(13.5), Color32::WHITE);
                             let (r, _) = ui.allocate_exact_size(g.size() + egui::vec2(28.0, 10.0), Sense::hover());
                             let r = r.translate(egui::vec2(0.0, (1.0 - a) * 8.0));
                             ui.painter().rect_filled(r, 10.0, alpha(c(theme::accent()), a));
                             ui.painter().galley(r.center() - g.size() / 2.0, g, alpha(Color32::WHITE, a));
-                        });
-                        ctx.request_repaint_after(Duration::from_millis(30));
+                            ctx.request_repaint_after(Duration::from_millis(30));
+                        }
                     }
-                }
+                });
             });
         });
         let right_w = (win_w * 0.42).clamp(380.0, 480.0);
@@ -1284,8 +1436,9 @@ impl eframe::App for WinApp {
 }
 
 /// Uruchamia okno (albo przywraca już otwarte).
-pub fn run() {
-    let Some(_instance) = update::SingleInstance::acquire("SnapCiach-okno", false) else {
+pub fn run(restart: bool) {
+    // Po aktualizacji („--restart”) czekamy, aż stare okno się zamknie.
+    let Some(_instance) = update::SingleInstance::acquire("SnapCiach-okno", restart) else {
         winutil::focus_window(WINDOW_TITLE);
         return;
     };

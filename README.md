@@ -44,6 +44,14 @@ P pisak · M zakreślacz · L linia · A strzałka · R prostokąt · E elipsa �
 kółko myszy = grubość · Shift = proste kąty / kwadrat / koło · Ctrl+Z cofnij.
 Każdy rysunek od razu trafia też do schowka.
 
+## Pobieranie
+
+**Stały link (zawsze najnowsza wersja):**
+https://github.com/Ignacy3000/SnapCiach/releases/latest/download/SnapCiach-Instalator.exe
+
+Ten instalator przy instalacji sam pobiera najnowszy SnapCiach, więc można go trzymać i dawać znajomym.
+Zainstalowany SnapCiach sprawdza aktualizacje sam, a na dole okna jest **Sprawdź aktualizacje** / **Zainstaluj**.
+
 ## Instalacja i aktualizacje (GitHub)
 
 Jednorazowo:
