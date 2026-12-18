@@ -106,7 +106,7 @@ impl Panel {
         })
     }
 
-    pub fn render(&self, hover: Option<PanelBtn>) -> Option<Pixmap> {
+    pub fn render(&self, hover: Option<PanelBtn>, icons: &[Option<Pixmap>]) -> Option<Pixmap> {
         let s = self.s;
         let m = self.margin as f32;
         let (w, h) = (self.w as f32, self.h as f32);
@@ -166,8 +166,14 @@ impl Panel {
                     }
                     let (cx, cy) = (m + pad + 14.0 * s, y + rh / 2.0);
                     match (btn, dot) {
-                        (_, Some(c)) => {
-                            if let Some(p) = PathBuilder::from_circle(cx, cy, 6.0 * s) {
+                        (PanelBtn::Send(i), Some(c)) => {
+                            let isz = 22.0 * s;
+                            if let Some(Some(icon)) = icons.get(*i) {
+                                let k = isz / icon.width() as f32;
+                                let tr = Transform::from_row(k, 0.0, 0.0, k, cx - isz / 2.0, cy - isz / 2.0);
+                                let pp = tiny_skia::PixmapPaint { quality: tiny_skia::FilterQuality::Bicubic, ..Default::default() };
+                                pm.draw_pixmap(0, 0, icon.as_ref(), &pp, tr, None);
+                            } else if let Some(p) = PathBuilder::from_circle(cx, cy, isz / 2.0) {
                                 paint.set_color_rgba8(c.0, c.1, c.2, 255);
                                 pm.fill_path(&p, &paint, FillRule::Winding, t, None);
                             }
@@ -185,7 +191,7 @@ impl Panel {
     }
 
     /// Podpisy w pikselach ekranu (bez przesunięcia animacji).
-    pub fn labels(&self, hover: Option<PanelBtn>) -> Vec<Label> {
+    pub fn labels(&self, hover: Option<PanelBtn>, icons: &[Option<Pixmap>]) -> Vec<Label> {
         let s = self.s;
         let pad = 8.0 * s;
         let (x0, y0) = (self.x as f32, self.y as f32);
@@ -213,6 +219,21 @@ impl Panel {
                 }),
                 Row::Button { btn, label, keys, .. } => {
                     let base = y + rh / 2.0 + 5.0 * s;
+                    // Litera na kółku, gdy aplikacja nie ma ikonki.
+                    if let PanelBtn::Send(i) = btn {
+                        if !matches!(icons.get(*i), Some(Some(_))) {
+                            let letter: String = label.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
+                            out.push(Label {
+                                text: letter,
+                                x: x0 + pad + 14.0 * s - 4.5 * s,
+                                right: None,
+                                baseline: y + rh / 2.0 + 4.5 * s,
+                                px: 13.0 * s,
+                                color: (0xFF, 0xFF, 0xFF),
+                                alpha: 255,
+                            });
+                        }
+                    }
                     out.push(Label { text: label.clone(), x: x0 + pad + 32.0 * s, right: None, baseline: base, px: 14.0 * s, color: ICON, alpha: 255 });
                     if !keys.is_empty() {
                         let a = if hover == Some(*btn) || *btn == PanelBtn::Copy { 220 } else { 140 };

@@ -12,6 +12,7 @@
 mod agent;
 mod config;
 mod gfx;
+mod icons;
 mod ipc;
 mod jobs;
 mod modebar;
@@ -19,6 +20,7 @@ mod panel;
 mod platform;
 mod sendto;
 mod shapes;
+mod sounds;
 mod theme;
 mod toolbar;
 mod ui;

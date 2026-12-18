@@ -82,6 +82,27 @@ impl Frame<'_> {
         self.fill_rect(x + w, y, t, h, c, alpha);
     }
 
+    /// Prostokąt z gradientem: `horizontal` = kolor zmienia się w poziomie.
+    /// `t0..t1` to fragment gradientu (0..1) przypadający na ten prostokąt.
+    #[allow(clippy::too_many_arguments)]
+    pub fn fill_gradient(&mut self, x: i32, y: i32, w: i32, h: i32, c1: Rgb, c2: Rgb, t0: f32, t1: f32, horizontal: bool) {
+        let (x0, y0) = (x.max(0), y.max(0));
+        let (x1, y1) = ((x + w).min(self.w), (y + h).min(self.h));
+        if x0 >= x1 || y0 >= y1 {
+            return;
+        }
+        let lerp = |t: f32| -> u32 {
+            let l = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t).round() as u32;
+            (l(c1.0, c2.0) << 16) | (l(c1.1, c2.1) << 8) | l(c1.2, c2.2)
+        };
+        for yy in y0..y1 {
+            for xx in x0..x1 {
+                let f = if horizontal { (xx - x) as f32 / w.max(1) as f32 } else { (yy - y) as f32 / h.max(1) as f32 };
+                self.buf[(yy * self.w + xx) as usize] = lerp(t0 + (t1 - t0) * f);
+            }
+        }
+    }
+
     /// Kopiuje wiersze z innego bufora tego samego rozmiaru (np. jasny zrzut).
     pub fn copy_region(&mut self, src: &[u32], x: i32, y: i32, w: i32, h: i32) {
         let (x0, y0) = (x.max(0), y.max(0));

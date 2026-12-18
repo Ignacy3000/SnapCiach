@@ -46,6 +46,9 @@ pub struct Config {
     /// Ostatni tryb wycinania: rect / window / screen / free.
     #[serde(default = "default_mode")]
     pub mode: String,
+    /// Dźwięki interfejsu.
+    #[serde(default = "yes")]
+    pub sounds: bool,
     /// Motyw kolorów (nazwa z theme::THEMES).
     #[serde(default = "default_theme")]
     pub theme: String,
@@ -100,6 +103,7 @@ impl Default for Config {
             hotkeys: default_hotkeys(),
             mode: default_mode(),
             theme: default_theme(),
+            sounds: true,
             apps: default_targets(),
         }
     }

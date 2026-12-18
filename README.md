@@ -5,12 +5,13 @@ Działa w tle (ikona obok zegara), ma instalator i **sam się aktualizuje** z Gi
 
 ## Jak używać
 
-**Okno SnapCiach** (menu Start albo klik w ikonę przy zegarze), jak Narzędzie Wycinanie:
+**Okno SnapCiach** (menu Start albo klik w ikonę przy zegarze):
 
-- **Wytnij**: duży przycisk, a obok tryby **Prostokąt / Okno / Cały ekran / Odręczny**
-- **Ostatnie wycinki**: klik = kopiuj, podwójny klik = otwórz, prawy przycisk = Zapisz jako / Pokaż w folderze / Usuń
-- **Ustawienia**: własne skróty (kliknij pole i wciśnij klawisze), aplikacje „Wyślij do”, folder zapisu,
-  auto-kopiowanie, auto-zapis, uruchamianie z Windows, aktualizacje, kolory
+- u góry: **Wytnij** i tryby **Prostokąt / Okno / Cały ekran / Odręczny**
+- po lewej: **Ostatnie wycinki**. Najedź, a miniaturka się podświetli; przytrzymaj chwilę, a się powiększy
+  i pokaże Kopiuj / Zapisz / Otwórz / Usuń. Klik = kopiuj, podwójny klik = otwórz
+- po prawej: **wszystkie ustawienia razem** (zapisują się same): skróty (kliknij i wciśnij klawisze),
+  aplikacje „Wyślij do” z prawdziwymi ikonkami, zapis i schowek, kolory, dźwięki, autostart, aktualizacje
 - zamknięcie okna (X) zostawia SnapCiach przy zegarze, więc skróty dalej działają
 
 **Skrót** (domyślnie **PrtSc** albo **Alt+Shift+S**) od razu otwiera nakładkę. U góry jest pasek trybów,

@@ -42,6 +42,7 @@ use crate::platform::{self, MonitorRect, TrayAction};
 use crate::shapes::{Shape, Tool};
 use crate::theme::*;
 use crate::toolbar::{Btn, Toolbar};
+use crate::sounds::{self, Sound};
 use crate::{ipc, update, winutil};
 
 #[derive(Debug, Clone)]
@@ -142,6 +143,7 @@ struct App {
     lasso_outline: Option<(Pixmap, i32)>,
     free: bool,
     history_done: bool,
+    panel_icons: Vec<Option<Pixmap>>,
 
     mode: Mode,
     shot: Option<Shot>,
@@ -208,6 +210,7 @@ impl App {
             lasso_outline: None,
             free: false,
             history_done: false,
+            panel_icons: Vec::new(),
             mode: Mode::Hidden,
             shot: None,
             shown_at: now,
@@ -346,7 +349,14 @@ impl App {
         let mrect = (mon.0, mon.1, mon.2, mon.3);
         self.toolbar = Some(Toolbar::layout(sel, mrect, s));
         self.panel = Some(Panel::layout(sel, mrect, s, &self.cfg.apps));
+        self.panel_icons = self
+            .cfg
+            .apps
+            .iter()
+            .map(|a| crate::icons::load(&a.name).and_then(|i| crate::icons::to_pixmap(&i)))
+            .collect();
         self.panel_hover = None;
+        sounds::play(Sound::Snip);
         self.auto_copy();
         self.request_redraw();
     }
@@ -583,18 +593,36 @@ impl App {
                     } else if self.snip_mode == SnipMode::Free && dragging {
                         draw_lasso(&mut fr, &self.lasso, s);
                     } else if !over_bar && matches!(self.snip_mode, SnipMode::Rect | SnipMode::Free) {
-                        // Celownik.
+                        // Celownik + współrzędne przy kursorze.
                         let m = shot.monitor_at(self.cursor.0, self.cursor.1);
                         let (cx, cy) = (self.cursor.0 as i32, self.cursor.1 as i32);
                         let a = fade_a * 70 / 255;
                         fr.fill_rect(m.0, cy, m.2, 1, accent_light(), a);
                         fr.fill_rect(cx, m.1, 1, m.3, accent_light(), a);
+                        fr.fill_rect(cx - 3, cy - 3, 7, 7, accent_light(), fade_a);
+                        fr.fill_rect(cx - 1, cy - 1, 3, 3, (0xFF, 0xFF, 0xFF), fade_a);
+                        let label = format!("{} · {}", cx + shot.origin.0 - m.0, cy + shot.origin.1 - m.1);
+                        let px = 12.0 * s;
+                        let lw = text.measure(&label, px) + 24.0 * s;
+                        let mut lx = self.cursor.0 + 16.0 * s;
+                        let mut ly = self.cursor.1 + 18.0 * s;
+                        if lx + lw > (m.0 + m.2) as f32 {
+                            lx = self.cursor.0 - 16.0 * s - lw;
+                        }
+                        if ly + px * 2.0 > (m.1 + m.3) as f32 {
+                            ly = self.cursor.1 - 18.0 * s - px * 1.9;
+                        }
+                        pill(&mut fr, text, &label, lx, ly, px, s, fade_a * 230 / 255, false);
                     }
                     // Pasek trybów u góry + podpowiedź.
                     if let Some(bar) = &self.bar {
                         let slide = ((1.0 - fade) * -12.0 * s) as i32;
                         if let Some(pm) = bar.render(self.snip_mode, self.bar_hover) {
                             fr.blit_alpha(&pm, bar.x - bar.margin, bar.y - bar.margin + slide, fade_a);
+                        }
+                        for (label, lx, base, active) in bar.labels(self.snip_mode) {
+                            let col = if active { (0xFF, 0xFF, 0xFF) } else { (0xC8, 0xB8, 0xDA) };
+                            text.draw(&mut fr, label, lx, base + slide as f32, 13.5 * s, col, fade_a);
                         }
                         if !dragging {
                             let hint = self.snip_mode.hint();
@@ -652,12 +680,12 @@ impl App {
                         }
                     }
                     if let Some(p) = &self.panel {
-                        if let Some(pm) = p.render(self.panel_hover) {
+                        if let Some(pm) = p.render(self.panel_hover, &self.panel_icons) {
                             let dir = if p.right_side { -1.0 } else { 1.0 };
                             let off = (1.0 - e) * 18.0 * s * dir;
                             let a = (e * 255.0) as u32;
                             fr.blit_alpha(&pm, p.x - p.margin + off as i32, p.y - p.margin, a);
-                            for l in p.labels(self.panel_hover) {
+                            for l in p.labels(self.panel_hover, &self.panel_icons) {
                                 let x = match l.right {
                                     Some(r) => r - text.measure(&l.text, l.px),
                                     None => l.x,
@@ -715,6 +743,7 @@ impl App {
     // ── Akcje edycji ────────────────────────────────────────────────────────
 
     fn press_button(&mut self, b: Btn) {
+        sounds::play(Sound::Click);
         match b {
             Btn::Tool(t) => self.tool = t,
             Btn::Color(i) => self.color = i,
@@ -756,7 +785,12 @@ fn draw_selection(fr: &mut Frame, sel: (i32, i32, i32, i32), s: f32, corner_t: f
         let a = 60 * (glow_w - i) as u32 / glow_w as u32;
         fr.outline(x - bw - i, y - bw - i, w + 2 * (bw + i), h + 2 * (bw + i), 1, glow(), a / 2 + 4);
     }
-    fr.outline(x, y, w, h, bw, accent_light(), 255);
+    // Ramka z gradientem (jasny akcent ↔ fiolet), narożniki pasują do siebie.
+    let (c1, c2) = (accent_light(), glow());
+    fr.fill_gradient(x - bw, y - bw, w + 2 * bw, bw, c1, c2, 0.0, 1.0, true);
+    fr.fill_gradient(x - bw, y + h, w + 2 * bw, bw, c2, c1, 0.0, 1.0, true);
+    fr.fill_gradient(x - bw, y, bw, h, c1, c2, 0.0, 1.0, false);
+    fr.fill_gradient(x + w, y, bw, h, c2, c1, 0.0, 1.0, false);
 
     let len = ((18.0 * s) * corner_t) as i32;
     let th = (4.0 * s).round() as i32;
@@ -937,6 +971,9 @@ impl ApplicationHandler<UserEvent> for App {
                         }
                         let bh = self.bar.as_ref().and_then(|b| b.hit(self.cursor.0, self.cursor.1));
                         if bh != self.bar_hover {
+                            if bh.is_some() {
+                                sounds::play(Sound::Hover);
+                            }
                             self.bar_hover = bh;
                             self.set_cursor(if bh.is_some() { CursorIcon::Pointer } else { CursorIcon::Crosshair });
                         }
@@ -964,6 +1001,9 @@ impl ApplicationHandler<UserEvent> for App {
                                 || self.panel.as_ref().is_some_and(|p| p.contains(cx, cy));
                             self.set_cursor(if over_ui { CursorIcon::Pointer } else { CursorIcon::Crosshair });
                             if hover != self.hover || phover != self.panel_hover {
+                                if (hover.is_some() && hover != self.hover) || (phover.is_some() && phover != self.panel_hover) {
+                                    sounds::play(Sound::Hover);
+                                }
                                 self.hover = hover;
                                 self.panel_hover = phover;
                                 self.request_redraw();
@@ -1186,6 +1226,9 @@ impl App {
             "reload" => {
                 self.cfg = Config::load();
                 set_theme(&self.cfg.theme);
+                sounds::set_enabled(self.cfg.sounds);
+                let apps = self.cfg.apps.clone();
+                std::thread::spawn(move || crate::icons::refresh(&apps, false));
                 self.snip_mode = SnipMode::from_key(&self.cfg.mode);
                 let errors = self.apply_hotkeys();
                 let _ = reply.send(if errors.is_empty() { "ok".into() } else { format!("err {}", errors.join("; ")) });
@@ -1242,6 +1285,9 @@ pub fn run(updated: bool) {
 
     let cfg = Config::load();
     set_theme(&cfg.theme);
+    sounds::set_enabled(cfg.sounds);
+    let apps = cfg.apps.clone();
+    std::thread::spawn(move || crate::icons::refresh(&apps, false));
     let event_loop = EventLoop::<UserEvent>::with_user_event().build().expect("event loop");
     event_loop.set_control_flow(ControlFlow::Wait);
 
@@ -1327,9 +1373,21 @@ mod preview {
         let tpm = tb.render(Tool::Arrow, 0, Some(Btn::Tool(Tool::Rect))).unwrap();
         fr.blit_alpha(&tpm, tb.x - tb.margin, tb.y - tb.margin, 255);
         let panel = Panel::layout(sel, (0, 0, w, h), s, &config::default_targets());
-        let ppm = panel.render(Some(PanelBtn::Send(2))).unwrap();
+        // Przykładowe ikonki dla dwóch pierwszych aplikacji (reszta: litera).
+        let fake = |c: [u8; 3]| {
+            let mut im = RgbaImage::new(64, 64);
+            for (x, y, p) in im.enumerate_pixels_mut() {
+                let (dx, dy) = (x as f32 - 31.5, y as f32 - 31.5);
+                let inside = dx.abs() < 26.0 && dy.abs() < 26.0;
+                *p = if inside { image::Rgba([c[0], c[1], c[2], 255]) } else { image::Rgba([0, 0, 0, 0]) };
+                if inside && (dx * dx + dy * dy).sqrt() < 12.0 { *p = image::Rgba([255, 255, 255, 255]); }
+            }
+            crate::icons::to_pixmap(&im)
+        };
+        let icons_demo = vec![fake([0xD9, 0x77, 0x57]), fake([0x10, 0xA3, 0x7F]), None, None, None];
+        let ppm = panel.render(Some(PanelBtn::Send(2)), &icons_demo).unwrap();
         fr.blit_alpha(&ppm, panel.x - panel.margin, panel.y - panel.margin, 255);
-        for l in panel.labels(Some(PanelBtn::Send(2))) {
+        for l in panel.labels(Some(PanelBtn::Send(2)), &icons_demo) {
             let x = match l.right { Some(r) => r - text.measure(&l.text, l.px), None => l.x };
             text.draw(&mut fr, &l.text, x, l.baseline, l.px, l.color, l.alpha);
         }
@@ -1337,6 +1395,10 @@ mod preview {
         let bar = ModeBar::layout((0, 0, w, h), s);
         let bpm = bar.render(SnipMode::Window, Some(BarBtn::Mode(SnipMode::Free))).unwrap();
         fr.blit_alpha(&bpm, bar.x - bar.margin, bar.y - bar.margin, 255);
+        for (label, lx, base, active) in bar.labels(SnipMode::Window) {
+            let col = if active { (0xFF, 0xFF, 0xFF) } else { (0xC8, 0xB8, 0xDA) };
+            text.draw(&mut fr, label, lx, base, 13.5 * s, col, 255);
+        }
         let hint = SnipMode::Window.hint();
         let hw = text.measure(hint, 13.0 * s) + 24.0 * s;
         pill(&mut fr, &text, hint, bar.x as f32 + (bar.w as f32 - hw) / 2.0, (bar.y + bar.h) as f32 + 10.0 * s, 13.0 * s, s, 230, false);

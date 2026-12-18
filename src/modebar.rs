@@ -59,7 +59,7 @@ pub struct ModeBar {
     pub w: i32,
     pub h: i32,
     pub margin: i32,
-    items: Vec<(BarBtn, f32)>,
+    items: Vec<(BarBtn, f32, f32)>, // (przycisk, x, szerokość)
     bs: f32,
     s: f32,
 }
@@ -68,17 +68,18 @@ impl ModeBar {
     /// Pasek na środku u góry monitora.
     pub fn layout(mon: (i32, i32, i32, i32), s: f32) -> Self {
         let bs = 40.0 * s;
+        let mw = 118.0 * s; // ikonka + podpis
         let gap = 4.0 * s;
         let pad = 6.0 * s;
         let sep = 12.0 * s;
         let mut items = Vec::new();
         let mut x = pad;
         for m in SnipMode::ALL {
-            items.push((BarBtn::Mode(m), x));
-            x += bs + gap;
+            items.push((BarBtn::Mode(m), x, mw));
+            x += mw + gap;
         }
         x += sep - gap;
-        items.push((BarBtn::Close, x));
+        items.push((BarBtn::Close, x, bs));
         x += bs;
         let w = (x + pad).ceil() as i32;
         let h = (bs + 2.0 * pad).ceil() as i32;
@@ -95,7 +96,19 @@ impl ModeBar {
             return None;
         }
         let lx = px - self.x as f32;
-        self.items.iter().find(|(_, bx)| lx >= *bx && lx <= bx + self.bs).map(|(b, _)| *b)
+        self.items.iter().find(|(_, bx, bw)| lx >= *bx && lx <= bx + bw).map(|(b, _, _)| *b)
+    }
+
+    /// Podpisy trybów: (tekst, x, linia bazowa, aktywny) w pikselach ekranu.
+    pub fn labels(&self, current: SnipMode) -> Vec<(&'static str, f32, f32, bool)> {
+        let s = self.s;
+        self.items
+            .iter()
+            .filter_map(|(b, bx, _)| match b {
+                BarBtn::Mode(m) => Some((m.label(), self.x as f32 + bx + 40.0 * s, self.y as f32 + self.h as f32 / 2.0 + 5.0 * s, *m == current)),
+                BarBtn::Close => None,
+            })
+            .collect()
     }
 
     pub fn render(&self, current: SnipMode, hover: Option<BarBtn>) -> Option<Pixmap> {
@@ -120,7 +133,7 @@ impl ModeBar {
             pm.stroke_path(&p, &paint, &Stroke { width: 1.0 * s, ..Default::default() }, t, None);
         }
         let pad = 6.0 * s;
-        for &(btn, bx) in &self.items {
+        for &(btn, bx, bw) in &self.items {
             let (x0, y0) = (m + bx, m + pad);
             let active = btn == BarBtn::Mode(current);
             let bg = match (active, hover == Some(btn)) {
@@ -130,12 +143,12 @@ impl ModeBar {
                 _ => None,
             };
             if let Some(c) = bg {
-                if let Some(p) = rounded_rect_path(x0, y0, self.bs, self.bs, 9.0 * s) {
+                if let Some(p) = rounded_rect_path(x0, y0, bw, self.bs, 9.0 * s) {
                     paint.set_color_rgba8(c.0, c.1, c.2, 255);
                     pm.fill_path(&p, &paint, FillRule::Winding, t, None);
                 }
             }
-            let (cx, cy) = (x0 + self.bs / 2.0, y0 + self.bs / 2.0);
+            let (cx, cy) = (x0 + 20.0 * s, y0 + self.bs / 2.0);
             match btn {
                 BarBtn::Mode(md) => mode_icon(&mut pm, md, cx, cy, s),
                 BarBtn::Close => {
@@ -145,7 +158,7 @@ impl ModeBar {
             }
         }
         // Separator przed X.
-        if let Some(&(_, bx)) = self.items.last() {
+        if let Some(&(_, bx, _)) = self.items.last() {
             if let Some(r) = Rect::from_xywh(m + bx - 7.0 * s, m + 12.0 * s, 1.0 * s, h - 24.0 * s) {
                 paint.set_color_rgba8(BG_BORDER.0, BG_BORDER.1, BG_BORDER.2, 255);
                 pm.fill_rect(r, &paint, t, None);
