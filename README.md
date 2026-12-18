@@ -44,12 +44,12 @@ Jednorazowo:
 
 1. Załóż konto na github.com i utwórz **publiczne** repozytorium `SnapCiach`.
 2. „uploading an existing file” → przeciągnij **całą zawartość** tego folderu (razem z folderem `.github`) → Commit.
-3. Wyślij tag `v0.2.0` (albo **Releases → Draft a new release** → nowy tag `v0.2.0` → **Publish release**).
+3. Wydanie tworzy się samo po wysłaniu zmian w `Cargo.toml` (numer `version`).
 4. Po ok. 5–8 minutach (zakładka **Actions**) w wydaniu pojawią się `SnapCiach-Setup.exe` i `snapciach.exe`.
 5. Pobierz `SnapCiach-Setup.exe` i zainstaluj. Windows może pokazać „System Windows ochronił ten komputer”
    (program nie ma płatnego podpisu) → **Więcej informacji → Uruchom mimo to**.
 
-Nowa wersja = wrzucasz zmienione pliki i publikujesz wydanie z wyższym numerem (np. `v0.2.1`).
+Nowa wersja = podbijasz `version` w `Cargo.toml` (np. 0.2.1) i wysyłasz zmiany.
 Zainstalowany SnapCiach sam to wykryje (10 s po starcie, potem co 6 h), pobierze w tle
 i przełączy się na nową wersję, gdy nie robisz akurat wycinka.
 
