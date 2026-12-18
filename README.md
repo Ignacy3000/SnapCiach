@@ -44,7 +44,7 @@ Jednorazowo:
 
 1. Załóż konto na github.com i utwórz **publiczne** repozytorium `SnapCiach`.
 2. „uploading an existing file” → przeciągnij **całą zawartość** tego folderu (razem z folderem `.github`) → Commit.
-3. **Releases → Draft a new release** → w „Choose a tag” wpisz `v0.2.0` → **Publish release**.
+3. Wyślij tag `v0.2.0` (albo **Releases → Draft a new release** → nowy tag `v0.2.0` → **Publish release**).
 4. Po ok. 5–8 minutach (zakładka **Actions**) w wydaniu pojawią się `SnapCiach-Setup.exe` i `snapciach.exe`.
 5. Pobierz `SnapCiach-Setup.exe` i zainstaluj. Windows może pokazać „System Windows ochronił ten komputer”
    (program nie ma płatnego podpisu) → **Więcej informacji → Uruchom mimo to**.

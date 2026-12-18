@@ -2,14 +2,15 @@
 #   • SnapCiach-Setup.exe — instalator dla ludzi,
 #   • snapciach.exe       — sam program, z którego korzysta cicha aktualizacja.
 #
-# Jak wydać nową wersję: GitHub → Releases → „Draft a new release” → tag np. v0.3.0 → Publish.
-# Po ~5 minutach pliki pojawią się w wydaniu, a zainstalowane SnapCiach same się zaktualizują.
+# Jak wydać nową wersję: wyślij tag np. v0.3.0 (albo GitHub → Releases → „Draft a new release”
+# → nowy tag → Publish). Po ~5–8 minutach wydanie z plikami jest gotowe, a zainstalowane
+# SnapCiach same się zaktualizują.
 
 name: Wydanie
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
   workflow_dispatch: # ręczne zbudowanie testowe (pliki w zakładce Actions → Artifacts)
 
 permissions:
@@ -25,8 +26,8 @@ jobs:
         id: ver
         shell: pwsh
         run: |
-          $tag = "${{ github.event.release.tag_name }}"
-          if ([string]::IsNullOrEmpty($tag)) { $tag = "v0.0.0-test" }
+          $tag = "${{ github.ref_name }}"
+          if (-not $tag.StartsWith('v')) { $tag = "v0.0.0-test" }
           $v = $tag.TrimStart('v', 'V')
           $num = ($v -split '-')[0]
           (Get-Content Cargo.toml) -replace '^version = ".*"', "version = `"$num`"" | Set-Content Cargo.toml
@@ -55,10 +56,13 @@ jobs:
           Copy-Item target\release\snapciach.exe dist\snapciach.exe
 
       - name: Dołącz do wydania
-        if: github.event_name == 'release'
+        if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.release.tag_name }}
+          tag_name: ${{ github.ref_name }}
+          name: SnapCiach ${{ steps.ver.outputs.version }}
+          body: |
+            Pobierz **SnapCiach-Setup.exe** i zainstaluj. Jeśli masz już SnapCiach, zaktualizuje się sam.
           files: |
             dist/SnapCiach-Setup.exe
             dist/snapciach.exe
