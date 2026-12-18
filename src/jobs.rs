@@ -21,15 +21,17 @@ pub struct Job {
     pub copy: bool,
     pub save: Save,
     pub send: Option<AppTarget>,
+    /// Zapisz do historii (pokazywanej w oknie SnapCiach).
+    pub history: bool,
 }
 
 impl Job {
     pub fn copy(img: Arc<RgbaImage>) -> Self {
-        Self { img, copy: true, save: Save::No, send: None }
+        Self { img, copy: true, save: Save::No, send: None, history: false }
     }
 
     fn copy_only(&self) -> bool {
-        self.copy && matches!(self.save, Save::No) && self.send.is_none()
+        self.copy && matches!(self.save, Save::No) && self.send.is_none() && !self.history
     }
 }
 
@@ -71,6 +73,9 @@ fn run(job: Job, clipboard: &mut Option<arboard::Clipboard>) {
     if job.copy {
         copy_to_clipboard(&job.img, clipboard);
     }
+    if job.history {
+        save_history(&job.img);
+    }
     match &job.save {
         Save::No => {}
         Save::Auto(dir) => {
@@ -99,6 +104,27 @@ fn run(job: Job, clipboard: &mut Option<arboard::Clipboard>) {
     if let Some(target) = &job.send {
         if let Err(e) = crate::sendto::send_to(target) {
             warn(&format!("{e}\n\nObraz jest w schowku — możesz go wkleić ręcznie (Ctrl+V)."));
+        }
+    }
+}
+
+/// Zapisuje do historii i usuwa najstarsze ponad limit.
+fn save_history(img: &RgbaImage) {
+    let dir = crate::config::history_dir();
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let _ = save_png(img, &dir.join(file_name()));
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        let mut files: Vec<_> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("png")))
+            .collect();
+        files.sort();
+        let extra = files.len().saturating_sub(crate::config::HISTORY_LIMIT);
+        for f in files.into_iter().take(extra) {
+            let _ = std::fs::remove_file(f);
         }
     }
 }
@@ -139,7 +165,7 @@ fn copy_to_clipboard(img: &RgbaImage, clipboard: &mut Option<arboard::Clipboard>
     eprintln!("Nie udało się skopiować do schowka");
 }
 
-fn save_png(img: &RgbaImage, path: &Path) -> Result<(), String> {
+pub fn save_png(img: &RgbaImage, path: &Path) -> Result<(), String> {
     use image::codecs::png::{CompressionType, FilterType, PngEncoder};
     use image::ImageEncoder;
     let f = std::fs::File::create(path).map_err(|e| e.to_string())?;

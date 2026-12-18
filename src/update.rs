@@ -105,10 +105,10 @@ impl SingleInstance {
     /// Zwraca None, jeśli SnapCiach już działa. `wait` = poczekaj, aż stara kopia się zamknie
     /// (używane po aktualizacji).
     #[cfg(any(windows, feature = "wincheck"))]
-    pub fn acquire(wait: bool) -> Option<Self> {
+    pub fn acquire(id: &str, wait: bool) -> Option<Self> {
         use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS};
         use windows_sys::Win32::System::Threading::CreateMutexW;
-        let name: Vec<u16> = "Local\\SnapCiach-jedna-kopia\0".encode_utf16().collect();
+        let name: Vec<u16> = format!("Local\\{id}\0").encode_utf16().collect();
         let tries = if wait { 40 } else { 1 };
         for _ in 0..tries {
             unsafe {
@@ -128,7 +128,7 @@ impl SingleInstance {
     }
 
     #[cfg(not(any(windows, feature = "wincheck")))]
-    pub fn acquire(_wait: bool) -> Option<Self> {
+    pub fn acquire(_id: &str, _wait: bool) -> Option<Self> {
         Some(Self {})
     }
 }

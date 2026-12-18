@@ -42,7 +42,14 @@ Source: "..\target\release\snapciach.exe"; DestDir: "{app}"; Flags: ignoreversio
 [Icons]
 Name: "{autoprograms}\SnapCiach"; Filename: "{app}\snapciach.exe"
 Name: "{autodesktop}\SnapCiach"; Filename: "{app}\snapciach.exe"; Tasks: desktopicon
-Name: "{userstartup}\SnapCiach"; Filename: "{app}\snapciach.exe"; Tasks: autostart
+
+[Registry]
+; Autostart: tylko program w tle (bez otwierania okna).
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "SnapCiach"; ValueData: """{app}\snapciach.exe"" --agent"; Tasks: autostart; Flags: uninsdeletevalue
+
+[InstallDelete]
+; Stary skrót autostartu z wersji 0.2.0.
+Type: files; Name: "{userstartup}\SnapCiach.lnk"
 
 [Run]
 Filename: "{app}\snapciach.exe"; Description: "Uruchom SnapCiach"; Flags: nowait postinstall skipifsilent

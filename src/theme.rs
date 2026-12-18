@@ -7,11 +7,48 @@ pub type Rgb = (u8, u8, u8);
 pub const BG: Rgb = (0x1B, 0x0E, 0x26); // tło paska narzędzi
 pub const BG_BORDER: Rgb = (0x3E, 0x20, 0x55); // obwódka / separatory
 pub const HOVER: Rgb = (0x3A, 0x1F, 0x52); // przycisk pod kursorem
-pub const ACCENT: Rgb = (0x8E, 0x1B, 0x30); // ciemna czerwień (aktywne)
-pub const ACCENT_LIGHT: Rgb = (0xC4, 0x2B, 0x4A); // ramka zaznaczenia
-pub const GLOW: Rgb = (0x7A, 0x2E, 0xB0); // fioletowa poświata wokół zaznaczenia
 pub const ICON: Rgb = (0xEE, 0xE6, 0xF5); // ikony i tekst
 pub const CORNER: Rgb = (0xF3, 0xE9, 0xFF); // narożniki zaznaczenia
+
+// ── Kolory akcentu — do wyboru w Ustawieniach (motyw) ────────────────────────
+
+/// (nazwa w ustawieniach, akcent, jasny akcent / ramka, poświata)
+pub const THEMES: [(&str, &str, Rgb, Rgb, Rgb); 5] = [
+    ("bordo", "Bordo i fiolet", (0x8E, 0x1B, 0x30), (0xC4, 0x2B, 0x4A), (0x7A, 0x2E, 0xB0)),
+    ("fiolet", "Fiolet", (0x5E, 0x2A, 0x91), (0x9D, 0x5B, 0xE0), (0xC4, 0x2B, 0x4A)),
+    ("czerwien", "Czerwień", (0x9E, 0x10, 0x20), (0xE0, 0x28, 0x3E), (0xE0, 0x28, 0x3E)),
+    ("niebieski", "Niebieski", (0x1F, 0x4F, 0xA8), (0x3D, 0x8B, 0xFF), (0x6B, 0x4F, 0xD8)),
+    ("zielen", "Zieleń", (0x1E, 0x7A, 0x4C), (0x2F, 0xBF, 0x71), (0x1F, 0x9E, 0x8A)),
+];
+
+static CURRENT: std::sync::RwLock<usize> = std::sync::RwLock::new(0);
+
+/// Ustawia motyw po nazwie (np. "bordo"). Nieznana nazwa = domyślny.
+pub fn set_theme(name: &str) {
+    let i = THEMES.iter().position(|t| t.0 == name).unwrap_or(0);
+    if let Ok(mut c) = CURRENT.write() {
+        *c = i;
+    }
+}
+
+fn cur() -> &'static (&'static str, &'static str, Rgb, Rgb, Rgb) {
+    &THEMES[CURRENT.read().map(|c| *c).unwrap_or(0)]
+}
+
+/// Ciemny akcent (aktywne przyciski).
+pub fn accent() -> Rgb {
+    cur().2
+}
+
+/// Jasny akcent (ramka zaznaczenia).
+pub fn accent_light() -> Rgb {
+    cur().3
+}
+
+/// Poświata wokół zaznaczenia.
+pub fn glow() -> Rgb {
+    cur().4
+}
 
 // ── Kolory do rysowania (klawisze 1–7) ───────────────────────────────────────
 pub const PALETTE: [Rgb; 7] = [

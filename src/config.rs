@@ -37,6 +37,18 @@ pub struct Config {
     /// Folder na wycinki (puste = Obrazy\SnapCiach).
     #[serde(default)]
     pub save_dir: String,
+    /// Zapisuj każdy wycinek do folderu automatycznie.
+    #[serde(default)]
+    pub auto_save: bool,
+    /// Skróty globalne, np. "PrintScreen", "alt+shift+KeyS", "ctrl+shift+KeyX".
+    #[serde(default = "default_hotkeys")]
+    pub hotkeys: Vec<String>,
+    /// Ostatni tryb wycinania: rect / window / screen / free.
+    #[serde(default = "default_mode")]
+    pub mode: String,
+    /// Motyw kolorów (nazwa z theme::THEMES).
+    #[serde(default = "default_theme")]
+    pub theme: String,
     /// Aplikacje w panelu „Wyślij do”.
     #[serde(default = "default_targets")]
     pub apps: Vec<AppTarget>,
@@ -44,6 +56,18 @@ pub struct Config {
 
 fn yes() -> bool {
     true
+}
+
+pub fn default_hotkeys() -> Vec<String> {
+    vec!["PrintScreen".into(), "alt+shift+KeyS".into()]
+}
+
+fn default_mode() -> String {
+    "rect".into()
+}
+
+fn default_theme() -> String {
+    "bordo".into()
 }
 
 fn t(name: &str, exe: &[&str], title: &[&str], open: &str, color: [u8; 3]) -> AppTarget {
@@ -68,9 +92,30 @@ pub fn default_targets() -> Vec<AppTarget> {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { auto_copy: true, auto_update: true, save_dir: String::new(), apps: default_targets() }
+        Self {
+            auto_copy: true,
+            auto_update: true,
+            save_dir: String::new(),
+            auto_save: false,
+            hotkeys: default_hotkeys(),
+            mode: default_mode(),
+            theme: default_theme(),
+            apps: default_targets(),
+        }
     }
 }
+
+/// Folder z danymi programu: %LOCALAPPDATA%\SnapCiach.
+pub fn data_dir() -> PathBuf {
+    dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("SnapCiach")
+}
+
+/// Historia ostatnich wycinków (pokazywana w oknie).
+pub fn history_dir() -> PathBuf {
+    data_dir().join("historia")
+}
+
+pub const HISTORY_LIMIT: usize = 40;
 
 pub fn config_path() -> PathBuf {
     dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("SnapCiach").join("config.json")
@@ -96,6 +141,16 @@ impl Config {
                 c
             }
         }
+    }
+
+    /// Zapisuje ustawienia na dysk.
+    pub fn save(&self) -> Result<(), String> {
+        let path = config_path();
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        let s = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        std::fs::write(&path, s).map_err(|e| e.to_string())
     }
 
     pub fn save_dir(&self) -> PathBuf {

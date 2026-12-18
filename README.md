@@ -5,16 +5,27 @@ Działa w tle (ikona obok zegara), ma instalator i **sam się aktualizuje** z Gi
 
 ## Jak używać
 
+**Okno SnapCiach** (menu Start albo klik w ikonę przy zegarze), jak Narzędzie Wycinanie:
+
+- **Wytnij**: duży przycisk, a obok tryby **Prostokąt / Okno / Cały ekran / Odręczny**
+- **Ostatnie wycinki**: klik = kopiuj, podwójny klik = otwórz, prawy przycisk = Zapisz jako / Pokaż w folderze / Usuń
+- **Ustawienia**: własne skróty (kliknij pole i wciśnij klawisze), aplikacje „Wyślij do”, folder zapisu,
+  auto-kopiowanie, auto-zapis, uruchamianie z Windows, aktualizacje, kolory
+- zamknięcie okna (X) zostawia SnapCiach przy zegarze, więc skróty dalej działają
+
+**Skrót** (domyślnie **PrtSc** albo **Alt+Shift+S**) od razu otwiera nakładkę. U góry jest pasek trybów,
+jak w Wycinaniu.
+
 | Co | Jak |
 |---|---|
-| Zrób wycinek | **PrtSc** albo **Alt+Shift+S** (albo ikona w zasobniku → „Zrób wycinek”) |
-| Zaznacz obszar | przeciągnij myszką — **wycinek od razu jest w schowku** |
-| Cały monitor | zwykły klik bez przeciągania |
+| Zaznacz obszar | przeciągnij myszką, a **wycinek od razu jest w schowku** |
+| Okno / Cały ekran | wybierz tryb u góry i kliknij okno / monitor |
+| Odręczny | obrysuj kształt (poza nim tło jest przezroczyste) |
 | Kopiuj | **Ctrl+C** albo „Kopiuj” w panelu |
 | Zapisz do folderu | **Enter**, **Ctrl+S**, ✓ albo „Zapisz” |
 | Zapisz jako… | **Ctrl+Shift+S** albo „Zapisz jako…” |
 | Wyślij do aplikacji | panel → Claude / ChatGPT / Discord / Messenger / WhatsApp |
-| Zamknij | **Esc** albo prawy przycisk (wycinek zostaje w schowku) |
+| Zamknij | **Esc** albo prawy przycisk (wycinek zostaje w schowku i w historii) |
 | Zaznacz od nowa | kliknij poza zaznaczeniem |
 
 ### Wyślij do…
@@ -23,14 +34,8 @@ SnapCiach przełącza na wybraną aplikację i **wkleja** wycinek. **Enter nacis
 wysyła się samo. Jeśli aplikacja nie jest otwarta, SnapCiach ją otwiera (albo stronę w przeglądarce)
 i wkleja, gdy się pojawi. Działa też z kartą w przeglądarce (Chrome, Edge, Firefox, Opera, Brave…).
 
-**Własne aplikacje:** ikona w zasobniku → „Ustawienia i aplikacje” otwiera `config.json`.
-Dopisz np. Telegram:
-
-```json
-{ "name": "Telegram", "exe": ["telegram.exe"], "title": ["Telegram"], "open": "tg://", "color": [42, 171, 238] }
-```
-
-Po zapisaniu uruchom SnapCiach ponownie.
+**Własne aplikacje:** Ustawienia → „Wyślij do” → „+ Dodaj aplikację” (nazwa, plik .exe,
+fragment tytułu karty w przeglądarce, co otworzyć, gdy aplikacja jest zamknięta).
 
 ### Rysowanie na wycinku
 
@@ -58,18 +63,20 @@ i przełączy się na nową wersję, gdy nie robisz akurat wycinka.
 Rust z https://rustup.rs, potem `build.bat` albo `cargo build --release`.
 Wersja zbudowana lokalnie nie aktualizuje się sama (nie zna adresu repozytorium).
 
-## Ustawienia (`%APPDATA%\SnapCiach\config.json`)
+## Gdzie co jest
 
-- `auto_copy` — kopiuj od razu po zaznaczeniu (domyślnie `true`)
-- `auto_update` — ciche aktualizacje (domyślnie `true`)
-- `save_dir` — folder na wycinki (puste = Obrazy\SnapCiach)
-- `apps` — lista aplikacji w panelu „Wyślij do”
-
-Kolory motywu i czasy animacji: `src/theme.rs`.
+- ustawienia: `%APPDATA%\SnapCiach\config.json` (najwygodniej zmieniać w oknie → Ustawienia)
+- historia (ostatnie 40 wycinków): `%LOCALAPPDATA%\SnapCiach\historia`
+- autostart: wpis „SnapCiach” w `HKCU\…\CurrentVersion\Run` (uruchamia tylko program w tle)
 
 ## Struktura kodu
 
-- `src/main.rs` — tryby (zaznaczanie → edycja → animacja), mysz, klawisze, start programu
+- `src/main.rs` — wybór roli: okno (`snapciach.exe`) albo program w tle (`--agent`)
+- `src/ui.rs` — okno aplikacji (egui): Wytnij, tryby, historia, ustawienia
+- `src/agent.rs` — program w tle: skróty, nakładka, tryby, edycja, animacje, zasobnik
+- `src/modebar.rs` — tryby wycinania i pasek u góry nakładki
+- `src/ipc.rs` — rozmowa okna z programem w tle (tylko lokalnie, z kluczem)
+- `src/winutil.rs` — okna pod kursorem, autostart w rejestrze
 - `src/panel.rs` — panel Kopiuj / Zapisz / Zapisz jako / Wyślij do
 - `src/toolbar.rs` — pasek narzędzi do rysowania
 - `src/shapes.rs` — pisak, zakreślacz, linia, strzałka, prostokąt, elipsa

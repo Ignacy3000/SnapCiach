@@ -136,7 +136,7 @@ impl Toolbar {
             let (cx, cy) = (x0 + bw / 2.0, y0 + bh / 2.0);
             let active = btn == Btn::Tool(tool);
             let bg = if active || btn == Btn::Done {
-                Some(if hover == Some(btn) { ACCENT_LIGHT } else { ACCENT })
+                Some(if hover == Some(btn) { accent_light() } else { accent() })
             } else if hover == Some(btn) {
                 Some(HOVER)
             } else {

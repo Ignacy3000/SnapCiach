@@ -166,6 +166,9 @@ impl Frame<'_> {
             let dst_row = (yy * self.w) as usize;
             for (j, &sx) in xmap.iter().enumerate() {
                 let i = src_row + sx;
+                if data[i + 3] == 0 {
+                    continue; // przezroczyste (tryb odręczny)
+                }
                 let d = &mut self.buf[dst_row + x0 as usize + j];
                 let c = (data[i], data[i + 1], data[i + 2]);
                 *d = if opacity >= 255 { pack(c) } else { blend(*d, c, opacity) };
@@ -258,7 +261,7 @@ pub fn rounded_rect_path(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<tiny_
 
 /// Pigułka z tekstem. Zwraca jej szerokość.
 #[allow(clippy::too_many_arguments)]
-pub fn pill(fr: &mut Frame, text: &Text, s: &str, x: f32, y: f32, px: f32, scale: f32, opacity: u32, accent: bool) -> f32 {
+pub fn pill(fr: &mut Frame, text: &Text, s: &str, x: f32, y: f32, px: f32, scale: f32, opacity: u32, accented: bool) -> f32 {
     use crate::theme::*;
     let pad_x = 12.0 * scale;
     let h = px * 1.9;
@@ -267,7 +270,7 @@ pub fn pill(fr: &mut Frame, text: &Text, s: &str, x: f32, y: f32, px: f32, scale
         if let Some(path) = rounded_rect_path(1.0, 1.0, w, h, h / 2.0) {
             let mut paint = tiny_skia::Paint::default();
             paint.anti_alias = true;
-            let bg = if accent { ACCENT } else { BG };
+            let bg = if accented { accent() } else { BG };
             paint.set_color_rgba8(bg.0, bg.1, bg.2, 238);
             pm.fill_path(&path, &paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), None);
             paint.set_color_rgba8(BG_BORDER.0, BG_BORDER.1, BG_BORDER.2, 255);

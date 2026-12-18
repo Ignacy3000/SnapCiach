@@ -155,8 +155,8 @@ impl Panel {
                     let primary = *btn == PanelBtn::Copy;
                     if hovered || primary {
                         let c = match (hovered, primary) {
-                            (true, true) => ACCENT_LIGHT,
-                            (false, true) => ACCENT,
+                            (true, true) => accent_light(),
+                            (false, true) => accent(),
                             _ => HOVER,
                         };
                         if let Some(p) = rounded_rect_path(m + pad - 2.0 * s, y + 2.0 * s, w - 2.0 * pad + 4.0 * s, rh - 4.0 * s, 8.0 * s) {

@@ -76,12 +76,33 @@ pub fn open_folder(path: &std::path::Path) {
     let _ = std::process::Command::new("xdg-open").arg(path).spawn();
 }
 
-/// Otwiera plik w domyślnym programie (config.json → Notatnik).
-pub fn open_file(path: &std::path::Path) {
+/// Otwiera plik w domyślnej aplikacji (np. przeglądarka zdjęć).
+pub fn open_file_default(path: &std::path::Path) {
     #[cfg(windows)]
-    let _ = std::process::Command::new("notepad").arg(path).spawn();
+    let _ = std::process::Command::new("explorer").arg(path).spawn();
     #[cfg(not(windows))]
     let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+}
+
+/// Pokazuje plik zaznaczony w Eksploratorze.
+pub fn show_in_folder(path: &std::path::Path) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", path.display())).spawn();
+    }
+    #[cfg(not(windows))]
+    if let Some(dir) = path.parent() {
+        open_folder(dir);
+    }
+}
+
+/// Otwiera adres (np. ms-settings:…).
+pub fn open_uri(uri: &str) {
+    #[cfg(windows)]
+    let _ = std::process::Command::new("explorer").arg(uri).spawn();
+    #[cfg(not(windows))]
+    let _ = std::process::Command::new("xdg-open").arg(uri).spawn();
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -96,8 +117,8 @@ pub fn app_icon_rgba(size: u32) -> Vec<u8> {
             Point::from_xy(0.0, 0.0),
             Point::from_xy(32.0 * s, 32.0 * s),
             vec![
-                GradientStop::new(0.0, Color::from_rgba8(GLOW.0, GLOW.1, GLOW.2, 255)),
-                GradientStop::new(1.0, Color::from_rgba8(ACCENT.0, ACCENT.1, ACCENT.2, 255)),
+                GradientStop::new(0.0, Color::from_rgba8(glow().0, glow().1, glow().2, 255)),
+                GradientStop::new(1.0, Color::from_rgba8(accent().0, accent().1, accent().2, 255)),
             ],
             SpreadMode::Pad,
             Transform::identity(),
@@ -132,6 +153,7 @@ pub fn app_icon_rgba(size: u32) -> Vec<u8> {
 #[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Debug, Clone, Copy)]
 pub enum TrayAction {
+    OpenWindow,
     Snip,
     OpenFolder,
     Settings,
@@ -146,22 +168,34 @@ pub struct Tray {
 #[cfg(windows)]
 pub fn create_tray(on_action: impl Fn(TrayAction) + Send + Sync + 'static) -> Option<Tray> {
     use tray_icon::menu::{IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-    use tray_icon::{Icon, TrayIconBuilder};
+    use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    let on_action = std::sync::Arc::new(on_action);
 
-    let snip = MenuItem::new("Zrób wycinek\tPrtSc / Alt+Shift+S", true, None);
+    let open = MenuItem::new("Otwórz SnapCiach", true, None);
+    let snip = MenuItem::new("Wytnij", true, None);
     let folder = MenuItem::new("Otwórz folder z wycinkami", true, None);
-    let settings = MenuItem::new("Ustawienia i aplikacje (config.json)", true, None);
+    let settings = MenuItem::new("Ustawienia", true, None);
     let version = MenuItem::new(format!("SnapCiach {}", crate::update::VERSION), false, None);
     let quit = MenuItem::new("Zamknij SnapCiach", true, None);
     let menu = Menu::new();
     let (sep1, sep2) = (PredefinedMenuItem::separator(), PredefinedMenuItem::separator());
-    let items: [&dyn IsMenuItem; 7] = [&snip, &folder, &settings, &sep1, &version, &sep2, &quit];
+    let items: [&dyn IsMenuItem; 8] = [&open, &snip, &folder, &settings, &sep1, &version, &sep2, &quit];
     menu.append_items(&items).ok()?;
 
     let (snip_id, folder_id, quit_id) = (snip.id().clone(), folder.id().clone(), quit.id().clone());
     let settings_id = settings.id().clone();
+    let open_id = open.id().clone();
+    // Klik lewym przyciskiem w ikonę = otwórz okno SnapCiach.
+    let on_click = on_action.clone();
+    TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
+        if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+            on_click(TrayAction::OpenWindow);
+        }
+    }));
     MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: MenuEvent| {
-        if e.id == snip_id {
+        if e.id == open_id {
+            on_action(TrayAction::OpenWindow);
+        } else if e.id == snip_id {
             on_action(TrayAction::Snip);
         } else if e.id == folder_id {
             on_action(TrayAction::OpenFolder);
@@ -174,8 +208,9 @@ pub fn create_tray(on_action: impl Fn(TrayAction) + Send + Sync + 'static) -> Op
 
     let icon = Icon::from_rgba(app_icon_rgba(32), 32, 32).ok()?;
     let tray = TrayIconBuilder::new()
-        .with_tooltip("SnapCiach — PrtSc lub Alt+Shift+S")
+        .with_tooltip("SnapCiach")
         .with_menu(Box::new(menu))
+        .with_menu_on_left_click(false)
         .with_icon(icon)
         .build()
         .ok()?;
