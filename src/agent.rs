@@ -1286,6 +1286,7 @@ pub fn run(updated: bool) {
     }
     let Some(_instance) = update::SingleInstance::acquire("SnapCiach-agent", updated) else { return };
     winutil::migrate_autostart();
+    std::thread::spawn(winutil::refresh_icons_after_update);
 
     let cfg = Config::load();
     set_theme(&cfg.theme);

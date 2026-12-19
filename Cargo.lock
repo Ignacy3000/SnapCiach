@@ -3606,7 +3606,7 @@ dependencies = [
 
 [[package]]
 name = "snapciach"
-version = "0.6.0"
+version = "0.6.2"
 dependencies = [
  "arboard",
  "chrono",

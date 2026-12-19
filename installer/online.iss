@@ -27,6 +27,8 @@ SolidCompression=yes
 WizardStyle=modern
 CloseApplications=force
 RestartApplications=no
+; Odśwież ikony w Windows po instalacji (pasek zadań, menu Start).
+ChangesAssociations=yes
 
 [Languages]
 Name: "polish"; MessagesFile: "compiler:Languages\Polish.isl"

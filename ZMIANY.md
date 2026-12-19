@@ -1,5 +1,8 @@
 # Zmiany w SnapCiach
 
+## 0.6.2
+- Po aktualizacji SnapCiach sam odświeża ikony w Windows, więc nowa ikona pojawia się też na pasku zadań
+
 ## 0.6.1
 - Nowa ikona w stylu Glint: ciemny kafelek z fioletowo-karmazynową poświatą i świecącymi nożyczkami
 - Ikona przy zegarze: sam świecący znak (jak w Glint)

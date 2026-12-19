@@ -168,6 +168,21 @@ mod imp {
         }
     }
 
+    /// Po nowej wersji: każ Windows odświeżyć ikony (przypięte na pasku zadań, menu Start).
+    /// Windows trzyma je w pamięci podręcznej i sam nie zauważa, że plik programu się zmienił.
+    pub fn refresh_shell_icons() {
+        use windows_sys::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
+        unsafe {
+            SHChangeNotify(SHCNE_ASSOCCHANGED as i32, SHCNF_IDLIST, std::ptr::null(), std::ptr::null());
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            let _ = std::process::Command::new("ie4uinit.exe").arg("-show").creation_flags(CREATE_NO_WINDOW).spawn();
+        }
+    }
+
     /// Wersja 0.2.0 dodawała skrót do folderu Autostart (otwierałby teraz okno przy starcie).
     /// Zamieniamy go na wpis w rejestrze, który uruchamia tylko program w tle.
     pub fn migrate_autostart() {
@@ -196,6 +211,19 @@ mod imp {
         false
     }
     pub fn migrate_autostart() {}
+    pub fn refresh_shell_icons() {}
 }
 
 pub use imp::*;
+
+/// Raz po każdej nowej wersji odświeża ikony w Windows (pasek zadań, menu Start).
+pub fn refresh_icons_after_update() {
+    let marker = crate::config::data_dir().join("ikona.wersja");
+    let ver = crate::update::VERSION;
+    if std::fs::read_to_string(&marker).is_ok_and(|v| v.trim() == ver) {
+        return;
+    }
+    refresh_shell_icons();
+    let _ = std::fs::create_dir_all(crate::config::data_dir());
+    let _ = std::fs::write(&marker, ver);
+}
