@@ -284,15 +284,15 @@ pub fn pill(fr: &mut Frame, text: &Text, s: &str, x: f32, y: f32, px: f32, scale
         if let Some(path) = rounded_rect_path(1.0, 1.0, w, h, h / 2.0) {
             let mut paint = tiny_skia::Paint::default();
             paint.anti_alias = true;
-            let bg = if accented { accent() } else { BG };
+            let bg = if accented { accent() } else { ov_bg() };
             paint.set_color_rgba8(bg.0, bg.1, bg.2, 238);
             pm.fill_path(&path, &paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), None);
-            paint.set_color_rgba8(BG_BORDER.0, BG_BORDER.1, BG_BORDER.2, 255);
+            paint.set_color_rgba8(ov_border().0, ov_border().1, ov_border().2, 255);
             let stroke = tiny_skia::Stroke { width: 1.0, ..Default::default() };
             pm.stroke_path(&path, &paint, &stroke, tiny_skia::Transform::identity(), None);
         }
         fr.blit_alpha(&pm, x as i32 - 1, y as i32 - 1, opacity);
     }
-    text.draw(fr, s, x + pad_x, y + h * 0.5 + px * 0.36, px, ICON, opacity);
+    text.draw(fr, s, x + pad_x, y + h * 0.5 + px * 0.36, px, ov_icon(), opacity);
     w
 }

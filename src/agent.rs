@@ -353,7 +353,7 @@ impl App {
             .cfg
             .apps
             .iter()
-            .map(|a| crate::icons::load(&a.name).and_then(|i| crate::icons::to_pixmap(&i)))
+            .map(|a| crate::icons::load(a).and_then(|i| crate::icons::to_pixmap(&i)))
             .collect();
         self.panel_hover = None;
         sounds::play(Sound::Snip);
@@ -795,7 +795,7 @@ fn draw_selection(fr: &mut Frame, sel: (i32, i32, i32, i32), s: f32, corner_t: f
     let len = ((18.0 * s) * corner_t) as i32;
     let th = (4.0 * s).round() as i32;
     if len > 0 {
-        let c = CORNER;
+        let c = ov_corner();
         fr.fill_rect(x - th, y - th, len, th, c, 255);
         fr.fill_rect(x - th, y - th, th, len, c, 255);
         fr.fill_rect(x + w + th - len, y - th, len, th, c, 255);

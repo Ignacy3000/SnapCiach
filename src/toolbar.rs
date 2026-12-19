@@ -109,22 +109,22 @@ impl Toolbar {
                 tiny_skia::Point::from_xy(m, m),
                 tiny_skia::Point::from_xy(m, m + h),
                 vec![
-                    tiny_skia::GradientStop::new(0.0, rgba(HOVER, 250)),
-                    tiny_skia::GradientStop::new(1.0, rgba(BG, 250)),
+                    tiny_skia::GradientStop::new(0.0, rgba(ov_hover(), 250)),
+                    tiny_skia::GradientStop::new(1.0, rgba(ov_bg(), 250)),
                 ],
                 tiny_skia::SpreadMode::Pad,
                 t,
             ) {
                 let mut gp = Paint { shader, anti_alias: true, ..Default::default() };
                 pm.fill_path(&p, &gp, FillRule::Winding, t, None);
-                gp.set_color_rgba8(BG_BORDER.0, BG_BORDER.1, BG_BORDER.2, 255);
+                gp.set_color_rgba8(ov_border().0, ov_border().1, ov_border().2, 255);
                 pm.stroke_path(&p, &gp, &Stroke { width: 1.0 * s, ..Default::default() }, t, None);
             }
         }
         // Separatory.
         for sx in &self.seps {
             if let Some(r) = Rect::from_xywh(m + sx - 0.5 * s, m + 10.0 * s, 1.0 * s, h - 20.0 * s) {
-                paint.set_color_rgba8(BG_BORDER.0, BG_BORDER.1, BG_BORDER.2, 255);
+                paint.set_color_rgba8(ov_border().0, ov_border().1, ov_border().2, 255);
                 pm.fill_rect(r, &paint, t, None);
             }
         }
@@ -138,7 +138,7 @@ impl Toolbar {
             let bg = if active || btn == Btn::Done {
                 Some(if hover == Some(btn) { accent_light() } else { accent() })
             } else if hover == Some(btn) {
-                Some(HOVER)
+                Some(ov_hover())
             } else {
                 None
             };
@@ -155,7 +155,7 @@ impl Toolbar {
                     let r = if hover == Some(btn) { 10.0 } else { 8.5 } * s;
                     if i == color {
                         if let Some(p) = PathBuilder::from_circle(cx, cy, 12.5 * s) {
-                            paint.set_color_rgba8(ICON.0, ICON.1, ICON.2, 255);
+                            paint.set_color_rgba8(ov_icon().0, ov_icon().1, ov_icon().2, 255);
                             pm.stroke_path(&p, &paint, &Stroke { width: 2.0 * s, ..Default::default() }, t, None);
                         }
                     }
@@ -205,28 +205,28 @@ fn icon_tool(pm: &mut Pixmap, tool: Tool, cx: f32, cy: f32, s: f32, color: Rgb) 
     let t = Transform::identity();
     match tool {
         Tool::Pen => {
-            stroke_pts(pm, &[(-6.0, 6.0), (5.0, -5.0)], cx, cy, s, ICON, 255, 3.2);
+            stroke_pts(pm, &[(-6.0, 6.0), (5.0, -5.0)], cx, cy, s, ov_icon(), 255, 3.2);
             stroke_pts(pm, &[(-7.0, 7.0), (-6.0, 6.0)], cx, cy, s, color, 255, 3.2);
         }
         Tool::Marker => {
             stroke_pts(pm, &[(-7.0, 3.0), (7.0, 3.0)], cx, cy, s, color, 170, 7.0);
-            stroke_pts(pm, &[(-7.0, -3.0), (4.0, -3.0)], cx, cy, s, ICON, 255, 1.6);
+            stroke_pts(pm, &[(-7.0, -3.0), (4.0, -3.0)], cx, cy, s, ov_icon(), 255, 1.6);
         }
-        Tool::Line => stroke_pts(pm, &[(-7.0, 7.0), (7.0, -7.0)], cx, cy, s, ICON, 255, 2.2),
+        Tool::Line => stroke_pts(pm, &[(-7.0, 7.0), (7.0, -7.0)], cx, cy, s, ov_icon(), 255, 2.2),
         Tool::Arrow => {
-            let p = icon_paint(ICON, 255);
+            let p = icon_paint(ov_icon(), 255);
             draw_arrow(pm, &p, 2.2 * s, (cx - 7.0 * s, cy + 7.0 * s), (cx + 7.0 * s, cy - 7.0 * s));
         }
         Tool::Rect => {
             if let Some(r) = Rect::from_xywh(cx - 8.0 * s, cy - 6.0 * s, 16.0 * s, 12.0 * s) {
                 let mut st = line_stroke(2.0 * s);
                 st.line_join = LineJoin::Miter;
-                pm.stroke_path(&PathBuilder::from_rect(r), &icon_paint(ICON, 255), &st, t, None);
+                pm.stroke_path(&PathBuilder::from_rect(r), &icon_paint(ov_icon(), 255), &st, t, None);
             }
         }
         Tool::Ellipse => {
             if let Some(p) = Rect::from_xywh(cx - 8.5 * s, cy - 6.5 * s, 17.0 * s, 13.0 * s).and_then(PathBuilder::from_oval) {
-                pm.stroke_path(&p, &icon_paint(ICON, 255), &line_stroke(2.0 * s), t, None);
+                pm.stroke_path(&p, &icon_paint(ov_icon(), 255), &line_stroke(2.0 * s), t, None);
             }
         }
     }
@@ -238,16 +238,16 @@ fn icon_undo(pm: &mut Pixmap, cx: f32, cy: f32, s: f32) {
     pb.cubic_to(cx + 2.0 * s, cy - 6.0 * s, cx + 9.0 * s, cy - 1.0 * s, cx + 6.0 * s, cy + 4.0 * s);
     pb.quad_to(cx + 4.0 * s, cy + 7.0 * s, cx, cy + 7.0 * s);
     if let Some(p) = pb.finish() {
-        pm.stroke_path(&p, &icon_paint(ICON, 255), &line_stroke(2.2 * s), Transform::identity(), None);
+        pm.stroke_path(&p, &icon_paint(ov_icon(), 255), &line_stroke(2.2 * s), Transform::identity(), None);
     }
-    stroke_pts(pm, &[(-2.0, -7.0), (-6.5, -2.0), (-1.0, 1.5)], cx, cy, s, ICON, 255, 2.2);
+    stroke_pts(pm, &[(-2.0, -7.0), (-6.5, -2.0), (-1.0, 1.5)], cx, cy, s, ov_icon(), 255, 2.2);
 }
 
 fn icon_check(pm: &mut Pixmap, cx: f32, cy: f32, s: f32) {
-    stroke_pts(pm, &[(-7.0, 0.5), (-2.5, 5.0), (7.0, -5.5)], cx, cy, s, ICON, 255, 2.8);
+    stroke_pts(pm, &[(-7.0, 0.5), (-2.5, 5.0), (7.0, -5.5)], cx, cy, s, ov_icon(), 255, 2.8);
 }
 
 fn icon_close(pm: &mut Pixmap, cx: f32, cy: f32, s: f32) {
-    stroke_pts(pm, &[(-5.5, -5.5), (5.5, 5.5)], cx, cy, s, ICON, 255, 2.2);
-    stroke_pts(pm, &[(5.5, -5.5), (-5.5, 5.5)], cx, cy, s, ICON, 255, 2.2);
+    stroke_pts(pm, &[(-5.5, -5.5), (5.5, 5.5)], cx, cy, s, ov_icon(), 255, 2.2);
+    stroke_pts(pm, &[(5.5, -5.5), (-5.5, 5.5)], cx, cy, s, ov_icon(), 255, 2.2);
 }

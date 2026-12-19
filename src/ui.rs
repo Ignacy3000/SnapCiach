@@ -20,14 +20,38 @@ pub const WINDOW_TITLE: &str = "SnapCiach";
 
 // ── Paleta Fernnote ──────────────────────────────────────────────────────────
 
-const BG: Color32 = Color32::from_rgb(0x0E, 0x08, 0x12);
-const SURFACE: Color32 = Color32::from_rgba_premultiplied(21, 11, 26, 158); // rgba(34,18,42,.62)
-const SURFACE_SOLID: Color32 = Color32::from_rgb(0x1C, 0x10, 0x23);
-const LINE: Color32 = Color32::from_rgba_premultiplied(20, 15, 23, 23); // rgba(220,170,255,.09)
-const LINE2: Color32 = Color32::from_rgba_premultiplied(37, 29, 41, 41); // rgba(230,180,255,.16)
-const TEXT: Color32 = Color32::from_rgb(0xF6, 0xEC, 0xF8);
-const MUTED: Color32 = Color32::from_rgb(0xA9, 0x91, 0xB3);
-const FAINT: Color32 = Color32::from_rgb(0x6F, 0x5A, 0x79);
+// Kolory z aktualnego motywu (te same wzory co w Fernnote).
+fn bg_c() -> Color32 {
+    c(theme::window_bg())
+}
+fn surface() -> Color32 {
+    let t = theme::current().tint;
+    Color32::from_rgba_unmultiplied(t.0, t.1, t.2, 158)
+}
+fn surface_solid_c() -> Color32 {
+    c(theme::surface_solid())
+}
+fn line() -> Color32 {
+    let l = theme::current().line;
+    Color32::from_rgba_unmultiplied(l.0, l.1, l.2, 23)
+}
+fn line2() -> Color32 {
+    let l = theme::current().line;
+    Color32::from_rgba_unmultiplied(l.0, l.1, l.2, 41)
+}
+fn text_c() -> Color32 {
+    c(theme::text_col())
+}
+fn muted_c() -> Color32 {
+    c(theme::muted())
+}
+fn faint_c() -> Color32 {
+    c(theme::faint())
+}
+/// Jasny, „gorący” odcień akcentu (napisy, ikony aktywne).
+fn hot_c() -> Color32 {
+    c(theme::mix(theme::current().acc, (255, 255, 255), 0.35))
+}
 const GREEN: Color32 = Color32::from_rgb(0x2F, 0xBF, 0x71);
 const UV: Rect = Rect { min: Pos2::ZERO, max: Pos2 { x: 1.0, y: 1.0 } };
 
@@ -70,6 +94,8 @@ fn light(size: f32) -> FontId {
 
 #[derive(Clone)]
 struct Gfx {
+    /// Podglądy motywów (gradient 120° jak w Fernnote), w kolejności theme::THEMES.
+    swatches: Vec<TextureHandle>,
     grad: TextureHandle,
     orb: TextureHandle,
     shine: TextureHandle,
@@ -106,7 +132,28 @@ fn make_gfx(ctx: &egui::Context) -> Gfx {
         let a = (1.0 - ((t - 0.5).abs() / 0.5)).max(0.0).powf(1.5) * 0.35;
         shine.extend_from_slice(&[255, 255, 255, (a * 255.0) as u8]);
     }
+    let swatches = theme::THEMES
+        .iter()
+        .map(|t| {
+            let (w, hh) = (96usize, 48usize);
+            let mut px = Vec::with_capacity(w * hh * 4);
+            // 120°: kierunek od lewego górnego do prawego dolnego rogu
+            let (dx, dy) = (0.866f32, 0.5f32);
+            for y in 0..hh {
+                for x in 0..w {
+                    let u = x as f32 / (w - 1) as f32;
+                    let v = y as f32 / (hh - 1) as f32 * 0.5;
+                    let f = ((u * dx + v * dy) / (dx + 0.5 * dy)).clamp(0.0, 1.0);
+                    let (a, b, k) = if f < 0.52 { (t.acc2, t.mid, f / 0.52) } else { (t.mid, t.acc, (f - 0.52) / 0.48) };
+                    let m = theme::mix(a, b, k);
+                    px.extend_from_slice(&[m.0, m.1, m.2, 255]);
+                }
+            }
+            ctx.load_texture(format!("sw-{}", t.key), ColorImage::from_rgba_unmultiplied([w, hh], &px), egui::TextureOptions::LINEAR)
+        })
+        .collect();
     Gfx {
+        swatches,
         grad: make_grad(ctx),
         orb: ctx.load_texture("orb", ColorImage::from_rgba_unmultiplied([n, n], &orb), egui::TextureOptions::LINEAR),
         shine: ctx.load_texture("shine", ColorImage::from_rgba_unmultiplied([64, 1], &shine), egui::TextureOptions::LINEAR),
@@ -185,17 +232,17 @@ fn button(ui: &mut egui::Ui, g: &Gfx, text: &str, icon: Option<&TextureHandle>, 
         }
         Kind::Normal => {
             p.rect_filled(r, radius, Color32::from_white_alpha((10.0 + 10.0 * h) as u8));
-            p.rect_stroke(r, radius, Stroke::new(1.0, mix(LINE2, Color32::from_rgba_unmultiplied(255, 160, 210, 72), h)), egui::StrokeKind::Inside);
-            TEXT
+            p.rect_stroke(r, radius, Stroke::new(1.0, mix(line2(), Color32::from_rgba_unmultiplied(255, 160, 210, 72), h)), egui::StrokeKind::Inside);
+            text_c()
         }
         Kind::Ghost => {
             p.rect_filled(r, radius, Color32::from_white_alpha((15.0 * h) as u8));
-            mix(MUTED, TEXT, h)
+            mix(muted_c(), text_c(), h)
         }
         Kind::Danger => {
             p.rect_filled(r, radius, mix(Color32::from_white_alpha(10), Color32::from_rgba_unmultiplied(225, 29, 72, 46), h));
-            p.rect_stroke(r, radius, Stroke::new(1.0, mix(LINE2, Color32::from_rgba_unmultiplied(225, 29, 72, 128), h)), egui::StrokeKind::Inside);
-            mix(TEXT, Color32::from_rgb(0xFF, 0x9D, 0xB7), h)
+            p.rect_stroke(r, radius, Stroke::new(1.0, mix(line2(), Color32::from_rgba_unmultiplied(225, 29, 72, 128), h)), egui::StrokeKind::Inside);
+            mix(text_c(), Color32::from_rgb(0xFF, 0x9D, 0xB7), h)
         }
     };
     let font = bold(if size.y >= 42.0 { 15.5 } else if size.y <= 30.0 { 12.5 } else { 13.5 });
@@ -228,7 +275,7 @@ fn switch(ui: &mut egui::Ui, g: &Gfx, on: &mut bool) -> bool {
     let t = ctx.animate_bool_with_time(resp.id, *on, 0.4);
     let p = ui.painter();
     p.rect_filled(rect, 13.0, Color32::from_white_alpha(26));
-    p.rect_stroke(rect, 13.0, Stroke::new(1.0, LINE2), egui::StrokeKind::Inside);
+    p.rect_stroke(rect, 13.0, Stroke::new(1.0, line2()), egui::StrokeKind::Inside);
     if t > 0.0 {
         grad_fill(p, g, rect, 13.0, Color32::from_white_alpha((t * 255.0) as u8));
     }
@@ -241,7 +288,7 @@ fn switch(ui: &mut egui::Ui, g: &Gfx, on: &mut bool) -> bool {
 /// „Chip” (np. tryby wycinania).
 fn chip(ui: &mut egui::Ui, g: &Gfx, text: &str, icon: Option<&TextureHandle>, on: bool) -> egui::Response {
     let font = bold(13.0);
-    let gw = ui.painter().layout_no_wrap(text.to_string(), font.clone(), TEXT).size().x;
+    let gw = ui.painter().layout_no_wrap(text.to_string(), font.clone(), text_c()).size().x;
     let iw = if icon.is_some() { 24.0 } else { 0.0 };
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(gw + iw + 30.0, 36.0), Sense::click());
     hover_sound(ui, &resp);
@@ -254,8 +301,8 @@ fn chip(ui: &mut egui::Ui, g: &Gfx, text: &str, icon: Option<&TextureHandle>, on
     }
     p.rect_filled(rect, 18.0, Color32::from_white_alpha((8.0 + 8.0 * h) as u8));
     grad_fill(p, g, rect, 18.0, Color32::from_white_alpha((t * 60.0) as u8));
-    p.rect_stroke(rect, 18.0, Stroke::new(1.0, mix(LINE2, Color32::from_rgba_unmultiplied(255, 110, 170, 102), t)), egui::StrokeKind::Inside);
-    let tcol = mix(mix(MUTED, TEXT, h), Color32::WHITE, t);
+    p.rect_stroke(rect, 18.0, Stroke::new(1.0, mix(line2(), Color32::from_rgba_unmultiplied(255, 110, 170, 102), t)), egui::StrokeKind::Inside);
+    let tcol = mix(mix(muted_c(), text_c(), h), Color32::WHITE, t);
     let mut x = rect.left() + 15.0;
     if let Some(ic) = icon {
         p.image(ic.id(), Rect::from_min_size(egui::pos2(x, rect.center().y - 9.0), Vec2::splat(18.0)), UV, tcol);
@@ -272,8 +319,8 @@ fn chip(ui: &mut egui::Ui, g: &Gfx, text: &str, icon: Option<&TextureHandle>, on
 fn card<R>(ui: &mut egui::Ui, g: &Gfx, title: &str, appear: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
     ui.set_opacity(appear.clamp(0.0, 1.0));
     egui::Frame::new()
-        .fill(SURFACE)
-        .stroke(Stroke::new(1.0, LINE))
+        .fill(surface())
+        .stroke(Stroke::new(1.0, line()))
         .corner_radius(18)
         .inner_margin(egui::Margin { left: 20, right: 20, top: 16, bottom: 18 })
         .shadow(egui::epaint::Shadow { offset: [0, 18], blur: 40, spread: 0, color: Color32::from_black_alpha(90) })
@@ -283,11 +330,64 @@ fn card<R>(ui: &mut egui::Ui, g: &Gfx, title: &str, appear: f32, add: impl FnOnc
                 let p = ui.painter();
                 p.circle_filled(r.center(), 7.0, alpha(c(theme::accent_light()), 0.25));
                 grad_fill(p, g, Rect::from_center_size(r.center(), Vec2::splat(7.0)), 3.5, Color32::WHITE);
-                ui.label(RichText::new(title.to_uppercase()).font(display(12.5)).color(MUTED).extra_letter_spacing(1.0));
+                ui.label(RichText::new(title.to_uppercase()).font(display(12.5)).color(muted_c()).extra_letter_spacing(1.0));
             });
             ui.add_space(6.0);
             add(ui)
         })
+}
+
+/// Kafelki motywów jak w Fernnote: podgląd z gradientem, kropka koloru tła, nazwa.
+/// Zwraca klucz wybranego motywu, jeśli kliknięto inny.
+fn theme_tiles(ui: &mut egui::Ui, g: &Gfx, current: &str) -> Option<&'static str> {
+    let cur = match current {
+        "bordo" => "ferrnote",
+        "fiolet" => "neon",
+        "czerwien" => "wisnia",
+        "niebieski" => "ocean",
+        "zielen" => "las",
+        k => k,
+    };
+    let mut picked = None;
+    let gap = 10.0;
+    let avail = ui.available_width();
+    let cols = ((avail + gap) / (118.0 + gap)).floor().max(1.0) as usize;
+    let w = (avail - gap * (cols as f32 - 1.0)) / cols as f32;
+    let tile = egui::vec2(w, 84.0);
+    let rows = theme::THEMES.len().div_ceil(cols);
+    let (area, _) = ui.allocate_exact_size(egui::vec2(avail, rows as f32 * (tile.y + gap)), Sense::hover());
+    for (i, t) in theme::THEMES.iter().enumerate() {
+        let r0 = Rect::from_min_size(area.min + egui::vec2((i % cols) as f32 * (w + gap), (i / cols) as f32 * (tile.y + gap)), tile);
+        let resp = ui.interact(r0, Id::unique(("motyw", i)), Sense::click());
+        hover_sound(ui, &resp);
+        let on = t.key == cur;
+        let ctx = ui.ctx();
+        let h = ctx.animate_bool_with_time(resp.id, resp.hovered(), 0.3);
+        let o = ctx.animate_bool_with_time(resp.id.with("on"), on, 0.3);
+        let r = r0.translate(egui::vec2(0.0, -2.0 * spring(h)));
+        let p = ui.painter();
+        if o > 0.0 {
+            glow(p, r, 16.0, c(t.acc), 0.9 * o);
+        }
+        p.rect_filled(r, 16.0, Color32::from_white_alpha((8.0 + 6.0 * h) as u8));
+        p.rect_stroke(r, 16.0, Stroke::new(1.0, line()), egui::StrokeKind::Inside);
+        if o > 0.0 {
+            p.rect_stroke(r.expand(1.0), 17.0, Stroke::new(2.0, alpha(c(t.acc), o)), egui::StrokeKind::Inside);
+        }
+        let sw = Rect::from_min_size(r.min + egui::vec2(10.0, 10.0), egui::vec2(r.width() - 20.0, 46.0));
+        if let Some(tex) = g.swatches.get(i) {
+            p.add(egui::epaint::RectShape::filled(sw, 11.0, Color32::WHITE).with_texture(tex.id(), UV));
+        }
+        let dot = egui::pos2(sw.right() - 14.0, sw.bottom() - 14.0);
+        p.circle_filled(dot, 8.0, c(t.bg));
+        p.circle_stroke(dot, 8.0, Stroke::new(2.0, Color32::from_white_alpha(178)));
+        p.text(egui::pos2(r.left() + 11.0, sw.bottom() + 13.0), egui::Align2::LEFT_CENTER, t.name, display(13.0), text_c());
+        if resp.clicked() && !on {
+            sounds::play(Sound::Click);
+            picked = Some(t.key);
+        }
+    }
+    picked
 }
 
 /// Wiersz ustawień: tytuł + opis po lewej, kontrolka po prawej.
@@ -295,15 +395,15 @@ fn row(ui: &mut egui::Ui, title: &str, sub: &str, control: impl FnOnce(&mut egui
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
-            ui.label(RichText::new(title).font(bold(14.0)).color(TEXT));
+            ui.label(RichText::new(title).font(bold(14.0)).color(text_c()));
             if !sub.is_empty() {
-                ui.label(RichText::new(sub).size(12.5).color(MUTED));
+                ui.label(RichText::new(sub).size(12.5).color(muted_c()));
             }
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), control);
     });
     let r = ui.available_rect_before_wrap();
-    ui.painter().hline(r.x_range(), r.top() + 2.0, Stroke::new(1.0, LINE));
+    ui.painter().hline(r.x_range(), r.top() + 2.0, Stroke::new(1.0, line()));
     ui.add_space(8.0);
 }
 
@@ -311,7 +411,7 @@ fn row(ui: &mut egui::Ui, title: &str, sub: &str, control: impl FnOnce(&mut egui
 fn keycaps(ui: &mut egui::Ui, hotkey: &str, active: bool) -> egui::Response {
     let parts: Vec<String> = if hotkey.trim().is_empty() { vec!["brak".into()] } else { pretty_hotkey(hotkey).split(" + ").map(String::from).collect() };
     let font = bold(13.0);
-    let widths: Vec<f32> = parts.iter().map(|s| ui.painter().layout_no_wrap(s.clone(), font.clone(), TEXT).size().x + 18.0).collect();
+    let widths: Vec<f32> = parts.iter().map(|s| ui.painter().layout_no_wrap(s.clone(), font.clone(), text_c()).size().x + 18.0).collect();
     let total: f32 = widths.iter().sum::<f32>() + parts.len().saturating_sub(1) as f32 * 16.0;
     let w = if active { 230.0 } else { (total + 20.0).max(140.0) };
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, 38.0), Sense::click());
@@ -320,26 +420,26 @@ fn keycaps(ui: &mut egui::Ui, hotkey: &str, active: bool) -> egui::Response {
     let h = ctx.animate_bool_with_time(resp.id, resp.hovered() || active, 0.2);
     let p = ui.painter();
     p.rect_filled(rect, 12.0, Color32::from_rgba_unmultiplied(10, 4, 14, 140));
-    p.rect_stroke(rect, 12.0, Stroke::new(1.0, mix(LINE2, Color32::from_rgba_unmultiplied(255, 90, 150, 140), h)), egui::StrokeKind::Inside);
+    p.rect_stroke(rect, 12.0, Stroke::new(1.0, mix(line2(), Color32::from_rgba_unmultiplied(255, 90, 150, 140), h)), egui::StrokeKind::Inside);
     if h > 0.0 {
         p.rect_stroke(rect.expand(3.0), 15.0, Stroke::new(3.0, Color32::from_rgba_unmultiplied(225, 29, 72, (36.0 * h) as u8)), egui::StrokeKind::Inside);
     }
     if active {
         let t = ctx.input(|i| i.time) as f32;
-        p.text(rect.center(), egui::Align2::CENTER_CENTER, "Naciśnij skrót…  (Esc = anuluj)", font, alpha(TEXT, 0.55 + 0.45 * (t * 4.0).sin()));
+        p.text(rect.center(), egui::Align2::CENTER_CENTER, "Naciśnij skrót…  (Esc = anuluj)", font, alpha(text_c(), 0.55 + 0.45 * (t * 4.0).sin()));
         ctx.request_repaint();
         return resp;
     }
     let mut x = rect.center().x - total / 2.0;
     for (i, (s, kw)) in parts.iter().zip(&widths).enumerate() {
         if i > 0 {
-            p.text(egui::pos2(x + 8.0, rect.center().y), egui::Align2::CENTER_CENTER, "+", font.clone(), FAINT);
+            p.text(egui::pos2(x + 8.0, rect.center().y), egui::Align2::CENTER_CENTER, "+", font.clone(), faint_c());
             x += 16.0;
         }
         let kr = Rect::from_min_size(egui::pos2(x, rect.top() + 7.0), egui::vec2(*kw, 23.0));
         p.rect_filled(kr.translate(egui::vec2(0.0, 2.0)), 6.0, Color32::from_rgb(0x08, 0x03, 0x0B));
-        p.rect_filled(kr, 6.0, Color32::from_rgb(0x34, 0x1D, 0x40));
-        p.text(kr.center(), egui::Align2::CENTER_CENTER, s, font.clone(), TEXT);
+        p.rect_filled(kr, 6.0, c(theme::mix(theme::surface_solid(), theme::current().line, 0.14)));
+        p.text(kr.center(), egui::Align2::CENTER_CENTER, s, font.clone(), text_c());
         x += kw;
     }
     if resp.clicked() {
@@ -536,15 +636,23 @@ struct AppDraft {
     title: String,
     open: String,
     color: [u8; 3],
+    image: String,
 }
 
 impl AppDraft {
     fn from(t: &AppTarget) -> Self {
-        Self { name: t.name.clone(), exe: t.exe.join(", "), title: t.title.join(", "), open: t.open.clone(), color: t.color }
+        Self { name: t.name.clone(), exe: t.exe.join(", "), title: t.title.join(", "), open: t.open.clone(), color: t.color, image: t.image.clone() }
     }
     fn to_target(&self) -> AppTarget {
         let split = |s: &str| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
-        AppTarget { name: self.name.trim().to_string(), exe: split(&self.exe), title: split(&self.title), open: self.open.trim().to_string(), color: self.color }
+        AppTarget {
+            name: self.name.trim().to_string(),
+            exe: split(&self.exe),
+            title: split(&self.title),
+            open: self.open.trim().to_string(),
+            color: self.color,
+            image: self.image.clone(),
+        }
     }
 }
 
@@ -589,23 +697,23 @@ fn apply_style(ctx: &egui::Context) {
     let mut v = egui::Visuals::dark();
     let crimson = c(theme::accent_light());
     v.panel_fill = Color32::TRANSPARENT;
-    v.window_fill = SURFACE_SOLID;
-    v.window_stroke = Stroke::new(1.0, LINE2);
+    v.window_fill = surface_solid_c();
+    v.window_stroke = Stroke::new(1.0, line2());
     v.extreme_bg_color = Color32::from_rgba_unmultiplied(10, 4, 14, 140);
-    v.faint_bg_color = SURFACE;
-    v.hyperlink_color = Color32::from_rgb(0xFF, 0x7A, 0xA2);
+    v.faint_bg_color = surface();
+    v.hyperlink_color = hot_c();
     v.selection.bg_fill = Color32::from_rgba_unmultiplied(225, 29, 72, 115);
     v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
     v.window_corner_radius = CornerRadius::same(14);
     v.menu_corner_radius = CornerRadius::same(12);
-    v.override_text_color = Some(TEXT);
+    v.override_text_color = Some(text_c());
     for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
         w.corner_radius = CornerRadius::same(12);
     }
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, line());
     v.widgets.inactive.weak_bg_fill = Color32::from_white_alpha(10);
     v.widgets.inactive.bg_fill = Color32::from_rgba_unmultiplied(10, 4, 14, 140);
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0, LINE2);
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0, line2());
     v.widgets.hovered.weak_bg_fill = Color32::from_white_alpha(20);
     v.widgets.hovered.bg_fill = Color32::from_rgba_unmultiplied(10, 4, 14, 180);
     v.widgets.hovered.bg_stroke = Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 160, 210, 72));
@@ -730,7 +838,7 @@ impl WinApp {
     fn load_app_icons(&mut self, ctx: &egui::Context) {
         self.app_icons.clear();
         for a in &self.apps {
-            if let Some(img) = icons::load(&a.name) {
+            if let Some(img) = icons::load(&a.to_target()) {
                 let ci = ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
                 self.app_icons.insert(a.name.clone(), ctx.load_texture(format!("app-{}", a.name), ci, egui::TextureOptions::LINEAR));
             }
@@ -943,9 +1051,9 @@ impl WinApp {
     fn backdrop(&self, ctx: &egui::Context) {
         let p = ctx.layer_painter(egui::LayerId::background());
         let r = ctx.content_rect();
-        p.rect_filled(r, 0.0, BG);
+        p.rect_filled(r, 0.0, bg_c());
         let t = ctx.input(|i| i.time) as f32;
-        let [violet, plum, crimson] = theme::gradient();
+        let [violet, crimson, plum] = theme::current().orbs;
         let orb = |cx: f32, cy: f32, size: f32, col: Rgb, a: f32| {
             let rr = Rect::from_center_size(egui::pos2(cx, cy), Vec2::splat(size));
             p.image(self.g.orb.id(), rr, UV, alpha(c(col), a));
@@ -963,7 +1071,7 @@ impl WinApp {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.add(egui::Image::new(&self.logo).fit_to_exact_size(Vec2::splat(22.0)).corner_radius(6));
-            ui.label(RichText::new("SnapCiach").font(display(14.0)).color(alpha(TEXT, 0.9)));
+            ui.label(RichText::new("SnapCiach").font(display(14.0)).color(alpha(text_c(), 0.9)));
         });
         ui.add_space(14.0);
 
@@ -1009,17 +1117,17 @@ impl WinApp {
             let active = v == self.view;
             let h = ctx.animate_bool_with_time(resp.id, resp.hovered(), 0.25);
             let a = ctx.animate_bool_with_time(resp.id.with("a"), active, 0.3);
-            let col = mix(mix(MUTED, TEXT, h), TEXT, a);
+            let col = mix(mix(muted_c(), text_c(), h), text_c(), a);
             let p = ui.painter();
             if let Some(t) = &self.nav_icons[ic] {
                 let s = 19.0 * (1.0 + 0.08 * a);
-                let icol = mix(col, Color32::from_rgb(0xFF, 0x7A, 0xA2), a);
+                let icol = mix(col, hot_c(), a);
                 p.image(t.id(), Rect::from_center_size(egui::pos2(r.left() + 24.0, r.center().y), Vec2::splat(s)), UV, icol);
             }
             p.text(egui::pos2(r.left() + 45.0, r.center().y), egui::Align2::LEFT_CENTER, label, bold(14.0), col);
             if i == 0 && !self.history.is_empty() {
                 let txt = format!("{}", self.history.len());
-                let g = p.layout_no_wrap(txt, bold(11.0), Color32::from_rgb(0xFF, 0x8F, 0xB0));
+                let g = p.layout_no_wrap(txt, bold(11.0), hot_c());
                 let br = Rect::from_min_size(egui::pos2(r.right() - 14.0 - g.size().x - 16.0, r.center().y - 9.0), egui::vec2(g.size().x + 16.0, 18.0));
                 p.rect_filled(br, 9.0, Color32::from_rgba_unmultiplied(225, 29, 72, 51));
                 p.galley(br.center() - g.size() / 2.0, g, Color32::WHITE);
@@ -1044,15 +1152,15 @@ impl WinApp {
                 let (dot, text) = match self.agent_ok {
                     Some(true) => (GREEN, "Działa w tle · skróty aktywne"),
                     Some(false) => (Color32::from_rgb(0xE1, 0x1D, 0x48), "Program w tle nie odpowiada"),
-                    None => (FAINT, "Uruchamiam…"),
+                    None => (faint_c(), "Uruchamiam…"),
                 };
                 let (r, _) = ui.allocate_exact_size(egui::vec2(8.0, 12.0), Sense::hover());
                 let pulse = 0.5 + 0.5 * ((ctx.input(|i| i.time) as f32) * 2.0).sin().abs();
                 ui.painter().circle_filled(r.center(), 5.5, alpha(dot, 0.25 * pulse));
                 ui.painter().circle_filled(r.center(), 3.5, dot);
-                ui.label(RichText::new(text).size(11.5).color(MUTED));
+                ui.label(RichText::new(text).size(11.5).color(muted_c()));
             });
-            ui.label(RichText::new(format!("SnapCiach {}", update::VERSION)).size(11.0).color(FAINT));
+            ui.label(RichText::new(format!("SnapCiach {}", update::VERSION)).size(11.0).color(faint_c()));
         }
         let h = ui.cursor().top() - start;
         if (h - foot_h).abs() > 0.5 {
@@ -1072,15 +1180,15 @@ impl WinApp {
         let time = ctx.input(|i| i.time) as f32;
         let highlight = matches!(self.upd, Upd::Available(_) | Upd::Done(_));
         let resp = egui::Frame::new()
-            .fill(SURFACE)
-            .stroke(Stroke::new(1.0, if highlight { alpha(c(theme::accent_light()), 0.35 + 0.2 * (time * 2.5).sin().abs()) } else { LINE }))
+            .fill(surface())
+            .stroke(Stroke::new(1.0, if highlight { alpha(c(theme::accent_light()), 0.35 + 0.2 * (time * 2.5).sin().abs()) } else { line() }))
             .corner_radius(18)
             .inner_margin(14)
             .show(ui, |ui| {
               ui.vertical(|ui| {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 4.0;
-                ui.label(RichText::new("AKTUALIZACJE").font(bold(10.5)).color(FAINT).extra_letter_spacing(1.3));
+                ui.label(RichText::new("AKTUALIZACJE").font(bold(10.5)).color(faint_c()).extra_letter_spacing(1.3));
                 let g = &self.g.clone();
                 match &self.upd {
                     Upd::Idle | Upd::Latest | Upd::Error(_) => {
@@ -1090,7 +1198,7 @@ impl WinApp {
                             _ => (format!("Wersja {}", update::VERSION), "Sprawdzam po otwarciu okna".to_string()),
                         };
                         ui.label(RichText::new(title).font(display(15.0)));
-                        ui.label(RichText::new(sub).size(12.0).color(MUTED));
+                        ui.label(RichText::new(sub).size(12.0).color(muted_c()));
                         ui.add_space(4.0);
                         if button(ui, g, "Sprawdź aktualizacje", None, egui::vec2(ui.available_width(), 30.0), Kind::Normal).clicked() {
                             self.check_updates(&ctx);
@@ -1099,13 +1207,13 @@ impl WinApp {
                     Upd::Checking => {
                         let dots = ".".repeat(1 + (time * 3.0) as usize % 3);
                         ui.label(RichText::new(format!("Sprawdzam{dots}")).font(display(15.0)));
-                        ui.label(RichText::new("Łączę się z GitHubem").size(12.0).color(MUTED));
+                        ui.label(RichText::new("Łączę się z GitHubem").size(12.0).color(muted_c()));
                         ctx.request_repaint_after(Duration::from_millis(120));
                     }
                     Upd::Available(a) => {
                         let a = a.clone();
                         ui.label(RichText::new(format!("Nowa wersja {}", a.version)).font(display(15.0)));
-                        ui.label(RichText::new("Gotowa do pobrania").size(12.0).color(MUTED));
+                        ui.label(RichText::new("Gotowa do pobrania").size(12.0).color(muted_c()));
                         ui.add_space(4.0);
                         if button(ui, g, "Zainstaluj", None, egui::vec2(ui.available_width(), 32.0), Kind::Primary).clicked() {
                             self.install_update(&ctx);
@@ -1124,13 +1232,13 @@ impl WinApp {
                         let x = (time * 0.8).fract();
                         let seg = Rect::from_min_size(egui::pos2(r.left() + (r.width() - 60.0) * x, r.top()), egui::vec2(60.0, r.height()));
                         grad_fill(p, g, seg, 3.0, Color32::WHITE);
-                        ui.label(RichText::new("Pobieram nową wersję").size(12.0).color(MUTED));
+                        ui.label(RichText::new("Pobieram nową wersję").size(12.0).color(muted_c()));
                         ctx.request_repaint_after(Duration::from_millis(30));
                     }
                     Upd::Done(v) => {
                         let v = v.clone();
                         ui.label(RichText::new(format!("Gotowe: {v}")).font(display(15.0)));
-                        ui.label(RichText::new("Uruchom okno ponownie").size(12.0).color(MUTED));
+                        ui.label(RichText::new("Uruchom okno ponownie").size(12.0).color(muted_c()));
                         ui.add_space(4.0);
                         if button(ui, g, "Uruchom ponownie", None, egui::vec2(ui.available_width(), 32.0), Kind::Primary).clicked() {
                             update::restart_window();
@@ -1149,7 +1257,7 @@ impl WinApp {
                 let pos = egui::pos2(resp.rect.right() + 12.0 + 10.0 * (1.0 - ease(t)), resp.rect.bottom() - 220.0);
                 egui::Area::new(Id::unique("notes-area")).order(egui::Order::Foreground).fixed_pos(pos).show(&ctx, |ui| {
                     ui.set_opacity(t);
-                    egui::Frame::new().fill(SURFACE_SOLID).corner_radius(18).stroke(Stroke::new(1.0, alpha(c(theme::accent_light()), 0.4))).inner_margin(18).show(ui, |ui| {
+                    egui::Frame::new().fill(surface_solid_c()).corner_radius(18).stroke(Stroke::new(1.0, alpha(c(theme::accent_light()), 0.4))).inner_margin(18).show(ui, |ui| {
                         ui.set_width(340.0);
                         ui.label(RichText::new(format!("Co nowego w {}", a.version)).font(display(16.0)));
                         ui.add_space(4.0);
@@ -1160,7 +1268,7 @@ impl WinApp {
                                 if l.is_empty() || l.starts_with("Pobierz") {
                                     continue;
                                 }
-                                ui.label(RichText::new(format!("•  {}", l.trim_start_matches(['-', '*', '#']).trim())).color(TEXT));
+                                ui.label(RichText::new(format!("•  {}", l.trim_start_matches(['-', '*', '#']).trim())).color(text_c()));
                             }
                         });
                     });
@@ -1181,18 +1289,18 @@ impl WinApp {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 ui.horizontal(|ui| {
                     ui.add(egui::Image::new(&self.logo).fit_to_exact_size(Vec2::splat(20.0)).corner_radius(5));
-                    ui.label(RichText::new(greeting()).font(bold(13.5)).color(MUTED));
+                    ui.label(RichText::new(greeting()).font(bold(13.5)).color(muted_c()));
                 });
-                ui.label(RichText::new(title).font(display(38.0)).color(TEXT));
-                ui.label(RichText::new(sub).size(14.0).color(MUTED));
+                ui.label(RichText::new(title).font(display(38.0)).color(text_c()));
+                ui.label(RichText::new(sub).size(14.0).color(muted_c()));
             });
             if !with_snip {
                 // Zegar jak w Fernnote.
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     use chrono::Timelike;
                     let now = chrono::Local::now();
-                    ui.label(RichText::new(format!("{:02}", now.second())).font(light(20.0)).color(FAINT));
-                    ui.label(RichText::new(format!("{:02}:{:02}", now.hour(), now.minute())).font(light(54.0)).color(TEXT));
+                    ui.label(RichText::new(format!("{:02}", now.second())).font(light(20.0)).color(faint_c()));
+                    ui.label(RichText::new(format!("{:02}:{:02}", now.hour(), now.minute())).font(light(54.0)).color(text_c()));
                     ctx.request_repaint_after(Duration::from_millis(500));
                 });
             }
@@ -1262,7 +1370,7 @@ impl WinApp {
         let a4 = self.appear(4);
         card(rui, g, "Wyślij do", a4, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new("Po zaznaczeniu wybierz aplikację w panelu — wklei, Enter dajesz Ty.").size(12.5).color(MUTED));
+            ui.label(RichText::new("Po zaznaczeniu wybierz aplikację w panelu — wklei, Enter dajesz Ty.").size(12.5).color(muted_c()));
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 for a in &self.apps {
@@ -1313,8 +1421,8 @@ impl WinApp {
                     ui.add(egui::Image::new(sc).fit_to_exact_size(Vec2::splat(56.0)).tint(alpha(c(theme::accent_light()), 0.45)));
                 }
                 ui.add_space(6.0);
-                ui.label(RichText::new("Pusto i spokojnie").font(display(16.0)).color(MUTED));
-                ui.label(RichText::new(format!("Kliknij „Wytnij” albo naciśnij {}", self.hotkeys_text())).size(13.0).color(FAINT));
+                ui.label(RichText::new("Pusto i spokojnie").font(display(16.0)).color(muted_c()));
+                ui.label(RichText::new(format!("Kliknij „Wytnij” albo naciśnij {}", self.hotkeys_text())).size(13.0).color(faint_c()));
             });
             return;
         }
@@ -1354,15 +1462,15 @@ impl WinApp {
                     let k = (inner.width() / ts.x).min(inner.height() / ts.y);
                     p.add(egui::epaint::RectShape::filled(Rect::from_center_size(inner.center(), ts * k), 9.0, alpha(Color32::WHITE, a)).with_texture(t.id(), UV));
                 } else {
-                    p.text(rr.center(), egui::Align2::CENTER_CENTER, "…", display(18.0), FAINT);
+                    p.text(rr.center(), egui::Align2::CENTER_CENTER, "…", display(18.0), faint_c());
                 }
                 if hov > 0.0 {
                     let sr = rr.expand(0.5);
                     p.add(egui::epaint::RectShape::stroke(sr, 14.0, Stroke::new(1.5, alpha(c(theme::accent_light()), hov * a)), egui::StrokeKind::Outside));
                 } else {
-                    p.rect_stroke(rr, 14.0, Stroke::new(1.0, alpha(LINE2, a)), egui::StrokeKind::Inside);
+                    p.rect_stroke(rr, 14.0, Stroke::new(1.0, alpha(line2(), a)), egui::StrokeKind::Inside);
                 }
-                p.text(egui::pos2(r.left() + 4.0, r.bottom() + 8.0), egui::Align2::LEFT_TOP, stamp_label(&h.path), bold(12.0), alpha(mix(FAINT, TEXT, hov), a));
+                p.text(egui::pos2(r.left() + 4.0, r.bottom() + 8.0), egui::Align2::LEFT_TOP, stamp_label(&h.path), bold(12.0), alpha(mix(faint_c(), text_c(), hov), a));
                 if resp.double_clicked() {
                     action = Some((i, "open"));
                 } else if resp.clicked() {
@@ -1421,7 +1529,7 @@ impl WinApp {
                 let p = ui.painter();
                 p.rect_filled(zrect.translate(egui::vec2(0.0, 14.0)).expand(6.0), 22.0, alpha(Color32::BLACK, 0.5 * z));
                 glow(p, zrect, 18.0, c(theme::accent_light()), 1.5 * z);
-                p.rect_filled(zrect, 18.0, SURFACE_SOLID);
+                p.rect_filled(zrect, 18.0, surface_solid_c());
                 if let Some(t) = &tex {
                     let mut inner = zrect.shrink(10.0);
                     inner.max.y -= 42.0 * z;
@@ -1482,19 +1590,33 @@ impl WinApp {
                 let mut remove = None;
                 let mut swap = None;
                 let mut changed = false;
+                let mut pick_image: Option<usize> = None;
+                let mut clear_image: Option<usize> = None;
                 let n = self.apps.len();
                 for i in 0..n {
                     let expanded = self.expanded_app == Some(i);
-                    egui::Frame::new().fill(Color32::from_white_alpha(6)).corner_radius(14).inner_margin(egui::Margin::symmetric(12, 8)).stroke(Stroke::new(1.0, LINE)).show(ui, |ui| {
+                    egui::Frame::new().fill(Color32::from_white_alpha(6)).corner_radius(14).inner_margin(egui::Margin::symmetric(12, 8)).stroke(Stroke::new(1.0, line())).show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            let (ir, _) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::hover());
+                            // Ikonka — kliknij, żeby wybrać własny obrazek.
+                            let (ir, iresp) = ui.allocate_exact_size(Vec2::splat(40.0), Sense::click());
+                            hover_sound(ui, &iresp);
+                            let hv = ctx.animate_bool_with_time(iresp.id, iresp.hovered(), 0.2);
                             let a = &self.apps[i];
+                            let rr = Rect::from_center_size(ir.center(), Vec2::splat(36.0 + 2.0 * hv));
+                            glow(ui.painter(), rr, 10.0, Color32::from_rgb(a.color[0], a.color[1], a.color[2]), hv * 0.9);
                             if let Some(t) = self.app_icons.get(&a.name) {
-                                ui.painter().image(t.id(), ir, UV, Color32::WHITE);
+                                ui.painter().add(egui::epaint::RectShape::filled(rr, 10.0, Color32::WHITE).with_texture(t.id(), UV));
                             } else {
-                                ui.painter().rect_filled(ir, 9.0, Color32::from_rgb(a.color[0], a.color[1], a.color[2]));
+                                ui.painter().rect_filled(rr, 10.0, Color32::from_rgb(a.color[0], a.color[1], a.color[2]));
                                 let letter: String = a.name.chars().next().map(|ch| ch.to_uppercase().collect()).unwrap_or_default();
-                                ui.painter().text(ir.center(), egui::Align2::CENTER_CENTER, letter, display(15.0), Color32::WHITE);
+                                ui.painter().text(rr.center(), egui::Align2::CENTER_CENTER, letter, display(16.0), Color32::WHITE);
+                            }
+                            if hv > 0.01 {
+                                ui.painter().rect_filled(rr, 10.0, Color32::from_black_alpha((140.0 * hv) as u8));
+                                ui.painter().text(rr.center(), egui::Align2::CENTER_CENTER, "Zmień", bold(10.5), alpha(Color32::WHITE, hv));
+                            }
+                            if iresp.on_hover_text("Wybierz własny obrazek").clicked() {
+                                pick_image = Some(i);
                             }
                             if ui.add(egui::TextEdit::singleline(&mut self.apps[i].name).font(bold(14.5)).frame(egui::Frame::NONE).desired_width(180.0)).changed() {
                                 changed = true;
@@ -1516,14 +1638,28 @@ impl WinApp {
                             ui.set_opacity(open);
                             ui.add_space(6.0);
                             let a = &mut self.apps[i];
+                            let has_image = !a.image.trim().is_empty();
                             egui::Grid::new(("appgrid", i)).num_columns(2).spacing(egui::vec2(12.0, 8.0)).show(ui, |ui| {
-                                ui.label(RichText::new("Kolor").font(bold(12.0)).color(MUTED));
+                                ui.label(RichText::new("Obrazek").font(bold(12.0)).color(muted_c()));
+                                ui.horizontal(|ui| {
+                                    if button(ui, g, "Wybierz obrazek…", None, egui::vec2(140.0, 30.0), Kind::Normal).clicked() {
+                                        pick_image = Some(i);
+                                    }
+                                    if has_image && button(ui, g, "Usuń obrazek", None, egui::vec2(110.0, 30.0), Kind::Ghost).clicked() {
+                                        clear_image = Some(i);
+                                    }
+                                    if !has_image {
+                                        ui.label(RichText::new("teraz: ikonka programu").size(12.0).color(faint_c()));
+                                    }
+                                });
+                                ui.end_row();
+                                ui.label(RichText::new("Kolor").font(bold(12.0)).color(muted_c()));
                                 if ui.color_edit_button_srgb(&mut a.color).changed() {
                                     changed = true;
                                 }
                                 ui.end_row();
                                 for (label, val, hint) in [("Program", &mut a.exe, "np. discord.exe"), ("Tytuł karty", &mut a.title, "np. Discord"), ("Gdy zamknięta", &mut a.open, "adres strony albo discord://")] {
-                                    ui.label(RichText::new(label).font(bold(12.0)).color(MUTED));
+                                    ui.label(RichText::new(label).font(bold(12.0)).color(muted_c()));
                                     if ui.add(egui::TextEdit::singleline(val).hint_text(hint).desired_width(f32::INFINITY).margin(egui::vec2(10.0, 7.0))).changed() {
                                         changed = true;
                                     }
@@ -1533,6 +1669,29 @@ impl WinApp {
                         }
                     });
                     ui.add_space(4.0);
+                }
+                if let Some(i) = pick_image {
+                    let file = rfd::FileDialog::new()
+                        .set_title("Wybierz obrazek dla aplikacji — SnapCiach")
+                        .add_filter("Obrazy", &["png", "jpg", "jpeg", "webp", "ico", "bmp", "gif"])
+                        .pick_file();
+                    if let Some(f) = file {
+                        match icons::import_image(&f, &self.apps[i].name) {
+                            Ok(path) => {
+                                self.apps[i].image = path.display().to_string();
+                                changed = true;
+                                self.load_app_icons(&ctx);
+                                sounds::play(Sound::Snip);
+                                self.toast("Dodano obrazek");
+                            }
+                            Err(e) => self.toast(e),
+                        }
+                    }
+                }
+                if let Some(i) = clear_image {
+                    self.apps[i].image.clear();
+                    changed = true;
+                    self.load_app_icons(&ctx);
                 }
                 if let Some(i) = remove {
                     self.apps.remove(i);
@@ -1546,7 +1705,7 @@ impl WinApp {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     if button(ui, g, "+  Dodaj aplikację", None, egui::vec2(170.0, 36.0), Kind::Primary).clicked() {
-                        self.apps.push(AppDraft { name: "Nowa aplikacja".into(), exe: String::new(), title: String::new(), open: String::new(), color: [0xE1, 0x1D, 0x48] });
+                        self.apps.push(AppDraft { name: "Nowa aplikacja".into(), exe: String::new(), title: String::new(), open: String::new(), color: [0xE1, 0x1D, 0x48], image: String::new() });
                         self.expanded_app = Some(self.apps.len() - 1);
                         changed = true;
                     }
@@ -1642,7 +1801,7 @@ impl WinApp {
                                 this.cfg.hotkeys.push(String::new());
                             }
                             for (slot, label) in [(0usize, "Główny skrót"), (1, "Zapasowy skrót")] {
-                                ui.label(RichText::new(label).font(bold(12.0)).color(MUTED));
+                                ui.label(RichText::new(label).font(bold(12.0)).color(muted_c()));
                                 ui.horizontal(|ui| {
                                     let hk = this.cfg.hotkeys[slot].clone();
                                     if keycaps(ui, &hk, this.binding == Some(slot)).on_hover_text("Kliknij i wciśnij nowy skrót").clicked() {
@@ -1672,7 +1831,7 @@ impl WinApp {
                             ui.set_width(colw - 42.0);
                             row(ui, "Kopiuj od razu", "po zaznaczeniu i po każdym rysunku", |ui| changed |= switch(ui, g, &mut this.cfg.auto_copy));
                             row(ui, "Zapisuj automatycznie", "każdy wycinek trafia do folderu", |ui| changed |= switch(ui, g, &mut this.cfg.auto_save));
-                            ui.label(RichText::new("Folder na wycinki").font(bold(12.0)).color(MUTED));
+                            ui.label(RichText::new("Folder na wycinki").font(bold(12.0)).color(muted_c()));
                             ui.horizontal(|ui| {
                                 let default = this.cfg.save_dir();
                                 if ui.add(egui::TextEdit::singleline(&mut this.cfg.save_dir).hint_text(default.display().to_string()).desired_width(ui.available_width() - 100.0).margin(egui::vec2(12.0, 9.0))).changed() {
@@ -1699,19 +1858,17 @@ impl WinApp {
                                     changed = true;
                                 }
                             });
-                            ui.label(RichText::new("Kolory").font(bold(12.0)).color(MUTED));
-                            ui.horizontal_wrapped(|ui| {
-                                for t in theme::THEMES {
-                                    let on = this.cfg.theme == t.0;
-                                    if chip(ui, g, t.1, None, on).clicked() && !on {
-                                        this.cfg.theme = t.0.to_string();
-                                        theme::set_theme(t.0);
-                                        apply_style(&ctx);
-                                        this.g.grad = make_grad(&ctx);
-                                        changed = true;
-                                    }
-                                }
-                            });
+                            ui.label(RichText::new("Motyw").font(bold(12.0)).color(muted_c()));
+                            ui.add_space(2.0);
+                            if let Some(key) = theme_tiles(ui, g, &this.cfg.theme) {
+                                this.cfg.theme = key.to_string();
+                                theme::set_theme(key);
+                                apply_style(&ctx);
+                                this.g.grad = make_grad(&ctx);
+                                this.toast(format!("Motyw: {}", theme::current().name));
+                                changed = true;
+                            }
+                            ui.label(RichText::new("Te same motywy co w Ferrnote — zmieniają też nakładkę do wycinania.").size(12.0).color(faint_c()));
                         });
                     }
                     _ => {
@@ -1849,7 +2006,8 @@ impl eframe::App for WinApp {
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        [0.055, 0.031, 0.071, 1.0]
+        let b = theme::window_bg();
+        [b.0 as f32 / 255.0, b.1 as f32 / 255.0, b.2 as f32 / 255.0, 1.0]
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {

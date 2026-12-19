@@ -127,15 +127,15 @@ impl Panel {
                 tiny_skia::Point::from_xy(m, m),
                 tiny_skia::Point::from_xy(m + w, m + h),
                 vec![
-                    tiny_skia::GradientStop::new(0.0, tiny_skia::Color::from_rgba8(HOVER.0, HOVER.1, HOVER.2, 250)),
-                    tiny_skia::GradientStop::new(1.0, tiny_skia::Color::from_rgba8(BG.0, BG.1, BG.2, 250)),
+                    tiny_skia::GradientStop::new(0.0, tiny_skia::Color::from_rgba8(ov_hover().0, ov_hover().1, ov_hover().2, 250)),
+                    tiny_skia::GradientStop::new(1.0, tiny_skia::Color::from_rgba8(ov_bg().0, ov_bg().1, ov_bg().2, 250)),
                 ],
                 tiny_skia::SpreadMode::Pad,
                 t,
             ) {
                 let mut gp = Paint { shader, anti_alias: true, ..Default::default() };
                 pm.fill_path(&p, &gp, FillRule::Winding, t, None);
-                gp.set_color_rgba8(BG_BORDER.0, BG_BORDER.1, BG_BORDER.2, 255);
+                gp.set_color_rgba8(ov_border().0, ov_border().1, ov_border().2, 255);
                 pm.stroke_path(&p, &gp, &Stroke { width: 1.0 * s, ..Default::default() }, t, None);
             }
         }
@@ -146,7 +146,7 @@ impl Panel {
             match row {
                 Row::Header(_) if y > m + pad + 1.0 => {
                     if let Some(r) = Rect::from_xywh(m + pad, y + 2.0 * s, w - 2.0 * pad, 1.0 * s) {
-                        paint.set_color_rgba8(BG_BORDER.0, BG_BORDER.1, BG_BORDER.2, 255);
+                        paint.set_color_rgba8(ov_border().0, ov_border().1, ov_border().2, 255);
                         pm.fill_rect(r, &paint, t, None);
                     }
                 }
@@ -157,7 +157,7 @@ impl Panel {
                         let c = match (hovered, primary) {
                             (true, true) => accent_light(),
                             (false, true) => accent(),
-                            _ => HOVER,
+                            _ => ov_hover(),
                         };
                         if let Some(p) = rounded_rect_path(m + pad - 2.0 * s, y + 2.0 * s, w - 2.0 * pad + 4.0 * s, rh - 4.0 * s, 8.0 * s) {
                             paint.set_color_rgba8(c.0, c.1, c.2, 255);
@@ -234,7 +234,7 @@ impl Panel {
                             });
                         }
                     }
-                    out.push(Label { text: label.clone(), x: x0 + pad + 32.0 * s, right: None, baseline: base, px: 14.0 * s, color: ICON, alpha: 255 });
+                    out.push(Label { text: label.clone(), x: x0 + pad + 32.0 * s, right: None, baseline: base, px: 14.0 * s, color: ov_icon(), alpha: 255 });
                     if !keys.is_empty() {
                         let a = if hover == Some(*btn) || *btn == PanelBtn::Copy { 220 } else { 140 };
                         out.push(Label {
@@ -243,7 +243,7 @@ impl Panel {
                             right: Some(x0 + self.w as f32 - pad - 6.0 * s),
                             baseline: base,
                             px: 11.5 * s,
-                            color: ICON,
+                            color: ov_icon(),
                             alpha: a,
                         });
                     }
@@ -258,7 +258,7 @@ fn sp(pm: &mut Pixmap, path: Option<tiny_skia::Path>, s: f32) {
     if let Some(p) = path {
         let mut paint = Paint::default();
         paint.anti_alias = true;
-        paint.set_color_rgba8(ICON.0, ICON.1, ICON.2, 255);
+        paint.set_color_rgba8(ov_icon().0, ov_icon().1, ov_icon().2, 255);
         let st = Stroke { width: 1.8 * s, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Default::default() };
         pm.stroke_path(&p, &paint, &st, Transform::identity(), None);
     }

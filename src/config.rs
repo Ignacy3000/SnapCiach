@@ -20,6 +20,9 @@ pub struct AppTarget {
     /// Kolor kropki przy nazwie (R, G, B).
     #[serde(default = "default_dot")]
     pub color: [u8; 3],
+    /// Własny obrazek (ścieżka do PNG w %LOCALAPPDATA%\SnapCiach\ikony\wlasne). Puste = ikonka programu.
+    #[serde(default)]
+    pub image: String,
 }
 
 fn default_dot() -> [u8; 3] {
@@ -70,7 +73,7 @@ fn default_mode() -> String {
 }
 
 fn default_theme() -> String {
-    "bordo".into()
+    "ferrnote".into()
 }
 
 fn t(name: &str, exe: &[&str], title: &[&str], open: &str, color: [u8; 3]) -> AppTarget {
@@ -80,6 +83,7 @@ fn t(name: &str, exe: &[&str], title: &[&str], open: &str, color: [u8; 3]) -> Ap
         title: title.iter().map(|s| s.to_string()).collect(),
         open: open.into(),
         color,
+        image: String::new(),
     }
 }
 

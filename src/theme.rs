@@ -3,57 +3,152 @@
 /// Kolor jako (R, G, B).
 pub type Rgb = (u8, u8, u8);
 
-// ── Motyw aplikacji: ciemny fiolet + ciemna czerwień ─────────────────────────
-// Paleta wspólna z Fernnote (ten sam styl obu aplikacji).
-pub const BG: Rgb = (0x1C, 0x10, 0x23); // tło paneli (Fernnote: --surface-solid)
-pub const BG_BORDER: Rgb = (0x3B, 0x2B, 0x45); // obwódka / separatory (--line-2)
-pub const HOVER: Rgb = (0x34, 0x1A, 0x3E); // przycisk pod kursorem (--surface-2)
-pub const ICON: Rgb = (0xF6, 0xEC, 0xF8); // ikony i tekst (--text)
-pub const CORNER: Rgb = (0xFF, 0xE8, 0xF3); // narożniki zaznaczenia
+// ── Motywy — te same 10 co w Fernnote (app/ui/theme.js) ──────────────────────
 
-// ── Kolory akcentu — do wyboru w Ustawieniach (motyw) ────────────────────────
+pub struct Theme {
+    pub key: &'static str,
+    pub name: &'static str,
+    /// Główny akcent (Fernnote: acc), np. karmazyn.
+    pub acc: Rgb,
+    /// Drugi akcent (acc2), np. fiolet — początek gradientu.
+    pub acc2: Rgb,
+    /// Środek gradientu (mid).
+    pub mid: Rgb,
+    /// Kolory poświaty w tle.
+    pub orbs: [Rgb; 3],
+    /// Tło okna.
+    pub bg: Rgb,
+    /// Odcień kart.
+    pub tint: Rgb,
+    /// Kolor linii i tekstu.
+    pub line: Rgb,
+}
 
-/// (nazwa w ustawieniach, akcent, jasny akcent / ramka, poświata)
-pub const THEMES: [(&str, &str, Rgb, Rgb, Rgb); 5] = [
-    ("bordo", "Fernnote", (0xB0, 0x24, 0x9D), (0xE1, 0x1D, 0x48), (0x7C, 0x3A, 0xED)),
-    ("fiolet", "Fiolet", (0x5E, 0x2A, 0x91), (0x9D, 0x5B, 0xE0), (0xC4, 0x2B, 0x4A)),
-    ("czerwien", "Czerwień", (0x9E, 0x10, 0x20), (0xE0, 0x28, 0x3E), (0xE0, 0x28, 0x3E)),
-    ("niebieski", "Niebieski", (0x1F, 0x4F, 0xA8), (0x3D, 0x8B, 0xFF), (0x6B, 0x4F, 0xD8)),
-    ("zielen", "Zieleń", (0x1E, 0x7A, 0x4C), (0x2F, 0xBF, 0x71), (0x1F, 0x9E, 0x8A)),
+const fn h(x: u32) -> Rgb {
+    (((x >> 16) & 255) as u8, ((x >> 8) & 255) as u8, (x & 255) as u8)
+}
+
+macro_rules! theme {
+    ($key:literal, $name:literal, $acc:literal, $acc2:literal, $mid:literal, [$o1:literal, $o2:literal, $o3:literal], $bg:literal, $tint:expr, $line:expr) => {
+        Theme { key: $key, name: $name, acc: h($acc), acc2: h($acc2), mid: h($mid), orbs: [h($o1), h($o2), h($o3)], bg: h($bg), tint: $tint, line: $line }
+    };
+}
+
+pub const THEMES: [Theme; 10] = [
+    theme!("ferrnote", "Ferrnote", 0xe11d48, 0x7c3aed, 0xb0249d, [0x6d28d9, 0xe11d48, 0xa21caf], 0x0e0812, (34, 18, 42), (230, 180, 255)),
+    theme!("ocean", "Ocean", 0x06b6d4, 0x1e40af, 0x0284c7, [0x1e3a8a, 0x0891b2, 0x0e7490], 0x060b14, (16, 28, 46), (170, 220, 255)),
+    theme!("las", "Las", 0x10b981, 0x166534, 0x059669, [0x14532d, 0x059669, 0x0f766e], 0x06100b, (16, 36, 26), (170, 255, 210)),
+    theme!("zachod", "Zachód słońca", 0xf43f5e, 0xea580c, 0xfb7185, [0xc2410c, 0xe11d48, 0xd97706], 0x140a08, (44, 22, 18), (255, 200, 170)),
+    theme!("wisnia", "Wiśnia", 0xe11d48, 0x881337, 0xbe123c, [0x7f1d1d, 0xbe123c, 0x881337], 0x12070a, (42, 14, 22), (255, 180, 195)),
+    theme!("zorza", "Zorza", 0x22c55e, 0x7c3aed, 0x14b8a6, [0x6d28d9, 0x16a34a, 0x0d9488], 0x070c12, (18, 28, 38), (190, 240, 230)),
+    theme!("neon", "Neon", 0xec4899, 0x06b6d4, 0xa855f7, [0x0891b2, 0xdb2777, 0x7c3aed], 0x07060f, (22, 18, 42), (220, 190, 255)),
+    theme!("grafit", "Grafit", 0x94a3b8, 0x475569, 0x64748b, [0x334155, 0x475569, 0x1e293b], 0x0b0d10, (30, 34, 42), (210, 220, 235)),
+    theme!("ksiezniczka", "Księżniczka", 0xe0959e, 0xf4c4c4, 0xeeb0b4, [0xf4c4c4, 0xe8a6ad, 0xf9d6d0], 0x140c0d, (46, 30, 32), (255, 215, 215)),
+    theme!("zloto", "Złoto", 0xeab308, 0x92400e, 0xca8a04, [0x713f12, 0xa16207, 0x854d0e], 0x0c0a06, (38, 32, 18), (255, 230, 170)),
 ];
 
 static CURRENT: std::sync::RwLock<usize> = std::sync::RwLock::new(0);
 
-/// Ustawia motyw po nazwie (np. "bordo"). Nieznana nazwa = domyślny.
+/// Ustawia motyw po nazwie. Stare nazwy z wersji < 0.7 też działają.
 pub fn set_theme(name: &str) {
-    let i = THEMES.iter().position(|t| t.0 == name).unwrap_or(0);
+    let key = match name {
+        "bordo" => "ferrnote",
+        "fiolet" => "neon",
+        "czerwien" => "wisnia",
+        "niebieski" => "ocean",
+        "zielen" => "las",
+        other => other,
+    };
+    let i = THEMES.iter().position(|t| t.key == key).unwrap_or(0);
     if let Ok(mut c) = CURRENT.write() {
         *c = i;
     }
 }
 
-fn cur() -> &'static (&'static str, &'static str, Rgb, Rgb, Rgb) {
+pub fn current() -> &'static Theme {
     &THEMES[CURRENT.read().map(|c| *c).unwrap_or(0)]
 }
 
-/// Ciemny akcent (aktywne przyciski).
+/// Mieszanie kolorów jak w Fernnote: a·(1−t) + b·t.
+pub fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
+    let l = |x: u8, y: u8| (x as f32 * (1.0 - t) + y as f32 * t).round() as u8;
+    (l(a.0, b.0), l(a.1, b.1), l(a.2, b.2))
+}
+
+/// Ciemny akcent (aktywne przyciski) = środek gradientu.
 pub fn accent() -> Rgb {
-    cur().2
+    current().mid
 }
 
 /// Jasny akcent (ramka zaznaczenia).
 pub fn accent_light() -> Rgb {
-    cur().3
+    current().acc
 }
 
-/// Poświata wokół zaznaczenia.
+/// Poświata / początek gradientu.
 pub fn glow() -> Rgb {
-    cur().4
+    current().acc2
 }
 
-/// Gradient przycisków (jak w Fernnote: fiolet → śliwka → karmazyn).
+/// Gradient przycisków (Fernnote: acc2 → mid → acc).
 pub fn gradient() -> [Rgb; 3] {
-    [glow(), accent(), accent_light()]
+    let t = current();
+    [t.acc2, t.mid, t.acc]
+}
+
+// Kolory pochodne — te same wzory co applyTheme() w Fernnote (tryb ciemny).
+
+/// Tło okna (--bg).
+pub fn window_bg() -> Rgb {
+    current().bg
+}
+
+/// Pełne tło paneli i pasków (--surface-solid).
+pub fn surface_solid() -> Rgb {
+    let t = current();
+    mix(t.bg, t.tint, 0.85)
+}
+
+/// Tekst (--text).
+pub fn text_col() -> Rgb {
+    mix((255, 255, 255), current().line, 0.12)
+}
+
+/// Przygaszony tekst (--muted).
+pub fn muted() -> Rgb {
+    let t = current();
+    mix(t.line, t.tint, 0.38)
+}
+
+/// Bardzo przygaszony tekst (--faint).
+pub fn faint() -> Rgb {
+    let t = current();
+    mix(t.line, t.tint, 0.62)
+}
+
+/// Tło pasków w nakładce.
+pub fn ov_bg() -> Rgb {
+    surface_solid()
+}
+
+/// Obwódki i separatory w nakładce (--line-2 na tle panelu).
+pub fn ov_border() -> Rgb {
+    mix(surface_solid(), current().line, 0.16)
+}
+
+/// Przycisk pod kursorem w nakładce.
+pub fn ov_hover() -> Rgb {
+    mix(surface_solid(), current().line, 0.09)
+}
+
+/// Ikony i tekst w nakładce.
+pub fn ov_icon() -> Rgb {
+    text_col()
+}
+
+/// Narożniki zaznaczenia.
+pub fn ov_corner() -> Rgb {
+    mix((255, 255, 255), current().acc, 0.1)
 }
 
 // ── Kolory do rysowania (klawisze 1–7) ───────────────────────────────────────

@@ -1,5 +1,10 @@
 # Zmiany w SnapCiach
 
+## 0.7.0
+- Wybór kolorów jak w Ferrnote: te same 10 motywów (Ferrnote, Ocean, Las, Zachód słońca, Wiśnia, Zorza, Neon, Grafit, Księżniczka, Złoto) w kafelkach z podglądem
+- Motyw zmienia całe okno (tło, poświatę, karty, tekst) i nakładkę do wycinania
+- Własny obrazek dla każdej aplikacji w „Wyślij do” (kliknij ikonkę albo „Wybierz obrazek…”), widoczny też w panelu po zaznaczeniu
+
 ## 0.6.2
 - Po aktualizacji SnapCiach sam odświeża ikony w Windows, więc nowa ikona pojawia się też na pasku zadań
 

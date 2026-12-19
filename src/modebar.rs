@@ -127,9 +127,9 @@ impl ModeBar {
             }
         }
         if let Some(p) = rounded_rect_path(m, m, w, h, 12.0 * s) {
-            paint.set_color_rgba8(BG.0, BG.1, BG.2, 248);
+            paint.set_color_rgba8(ov_bg().0, ov_bg().1, ov_bg().2, 248);
             pm.fill_path(&p, &paint, FillRule::Winding, t, None);
-            paint.set_color_rgba8(BG_BORDER.0, BG_BORDER.1, BG_BORDER.2, 255);
+            paint.set_color_rgba8(ov_border().0, ov_border().1, ov_border().2, 255);
             pm.stroke_path(&p, &paint, &Stroke { width: 1.0 * s, ..Default::default() }, t, None);
         }
         let pad = 6.0 * s;
@@ -139,7 +139,7 @@ impl ModeBar {
             let bg = match (active, hover == Some(btn)) {
                 (true, true) => Some(accent_light()),
                 (true, false) => Some(accent()),
-                (false, true) => Some(HOVER),
+                (false, true) => Some(ov_hover()),
                 _ => None,
             };
             if let Some(c) = bg {
@@ -160,7 +160,7 @@ impl ModeBar {
         // Separator przed X.
         if let Some(&(_, bx, _)) = self.items.last() {
             if let Some(r) = Rect::from_xywh(m + bx - 7.0 * s, m + 12.0 * s, 1.0 * s, h - 24.0 * s) {
-                paint.set_color_rgba8(BG_BORDER.0, BG_BORDER.1, BG_BORDER.2, 255);
+                paint.set_color_rgba8(ov_border().0, ov_border().1, ov_border().2, 255);
                 pm.fill_rect(r, &paint, t, None);
             }
         }
@@ -180,7 +180,7 @@ fn stroke(pm: &mut Pixmap, pts: &[(f32, f32)], cx: f32, cy: f32, s: f32, close: 
     if let Some(p) = pb.finish() {
         let mut paint = Paint::default();
         paint.anti_alias = true;
-        paint.set_color_rgba8(ICON.0, ICON.1, ICON.2, 255);
+        paint.set_color_rgba8(ov_icon().0, ov_icon().1, ov_icon().2, 255);
         let st = Stroke { width: 2.0 * s, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Default::default() };
         pm.stroke_path(&p, &paint, &st, Transform::identity(), None);
     }
@@ -216,7 +216,7 @@ pub fn mode_icon(pm: &mut Pixmap, m: SnipMode, cx: f32, cy: f32, s: f32) {
             if let Some(p) = pb.finish() {
                 let mut paint = Paint::default();
                 paint.anti_alias = true;
-                paint.set_color_rgba8(ICON.0, ICON.1, ICON.2, 255);
+                paint.set_color_rgba8(ov_icon().0, ov_icon().1, ov_icon().2, 255);
                 let st = Stroke { width: 2.0 * s, line_cap: LineCap::Round, ..Default::default() };
                 pm.stroke_path(&p, &paint, &st, Transform::identity(), None);
             }

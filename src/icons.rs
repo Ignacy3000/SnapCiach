@@ -17,9 +17,32 @@ pub fn icon_path(name: &str) -> PathBuf {
     icon_dir().join(format!("{safe}.png"))
 }
 
-/// Wczytuje ikonkę z pamięci (jeśli była znaleziona).
-pub fn load(name: &str) -> Option<RgbaImage> {
-    image::open(icon_path(name)).ok().map(|i| i.to_rgba8())
+/// Ikonka aplikacji: własny obrazek (jeśli ustawiony), inaczej ikonka znaleziona w programie.
+pub fn load(app: &AppTarget) -> Option<RgbaImage> {
+    if !app.image.trim().is_empty() {
+        if let Ok(img) = image::open(app.image.trim()) {
+            return Some(img.to_rgba8());
+        }
+    }
+    image::open(icon_path(&app.name)).ok().map(|i| i.to_rgba8())
+}
+
+/// Dodaje własny obrazek: przycina do kwadratu (środek), zmniejsza do 128×128
+/// i zapisuje w %LOCALAPPDATA%\SnapCiach\ikony\wlasne. Zwraca ścieżkę do zapisania w ustawieniach.
+pub fn import_image(src: &std::path::Path, app_name: &str) -> Result<PathBuf, String> {
+    let img = image::open(src).map_err(|e| format!("nie da się otworzyć obrazka: {e}"))?.to_rgba8();
+    let side = img.width().min(img.height()).max(1);
+    let x = (img.width() - side) / 2;
+    let y = (img.height() - side) / 2;
+    let sq = image::imageops::crop_imm(&img, x, y, side, side).to_image();
+    let out = image::imageops::resize(&sq, 128, 128, image::imageops::FilterType::Lanczos3);
+    let dir = icon_dir().join("wlasne");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let safe: String = app_name.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let path = dir.join(format!("{safe}_{stamp}.png"));
+    out.save(&path).map_err(|e| e.to_string())?;
+    Ok(path)
 }
 
 /// Szuka ikonek dla aplikacji, które ich jeszcze nie mają (albo dla wszystkich, gdy `force`).
