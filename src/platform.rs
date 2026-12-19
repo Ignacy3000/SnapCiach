@@ -105,47 +105,23 @@ pub fn open_uri(uri: &str) {
     let _ = std::process::Command::new("xdg-open").arg(uri).spawn();
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
-/// Ikona aplikacji 32×32: fioletowo-czerwony kafelek z narożnikami wycinka.
+/// Ikona aplikacji (kafelek w stylu Glint/Fernnote), RGBA w podanym rozmiarze.
+/// Źródło: assets/icon.png (generator: tools/ikona.py).
 pub fn app_icon_rgba(size: u32) -> Vec<u8> {
-    use crate::theme::*;
-    use tiny_skia::*;
-    let mut pm = Pixmap::new(size, size).unwrap();
-    let s = size as f32 / 32.0;
-    if let Some(p) = crate::gfx::rounded_rect_path(1.0 * s, 1.0 * s, 30.0 * s, 30.0 * s, 7.0 * s) {
-        if let Some(shader) = LinearGradient::new(
-            Point::from_xy(0.0, 0.0),
-            Point::from_xy(32.0 * s, 32.0 * s),
-            vec![
-                GradientStop::new(0.0, Color::from_rgba8(glow().0, glow().1, glow().2, 255)),
-                GradientStop::new(1.0, Color::from_rgba8(accent().0, accent().1, accent().2, 255)),
-            ],
-            SpreadMode::Pad,
-            Transform::identity(),
-        ) {
-            let paint = Paint { shader, anti_alias: true, ..Default::default() };
-            pm.fill_path(&p, &paint, FillRule::Winding, Transform::identity(), None);
-        }
+    embedded_rgba(include_bytes!("../assets/icon.png"), size)
+}
+
+/// Ikona do zasobnika: sam świecący znak na przezroczystym tle (jak w Glint).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn tray_icon_rgba(size: u32) -> Vec<u8> {
+    embedded_rgba(include_bytes!("../assets/tray.png"), size)
+}
+
+fn embedded_rgba(png: &[u8], size: u32) -> Vec<u8> {
+    match image::load_from_memory(png) {
+        Ok(img) => image::imageops::resize(&img.to_rgba8(), size, size, image::imageops::FilterType::Lanczos3).into_raw(),
+        Err(_) => vec![0; (size * size * 4) as usize],
     }
-    let mut paint = Paint::default();
-    paint.anti_alias = true;
-    paint.set_color_rgba8(255, 255, 255, 255);
-    let st = Stroke { width: 2.6 * s, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Default::default() };
-    for (ax, ay, bx, by, cx, cy) in [
-        (8.0, 13.0, 8.0, 8.0, 13.0, 8.0),
-        (19.0, 8.0, 24.0, 8.0, 24.0, 13.0),
-        (24.0, 19.0, 24.0, 24.0, 19.0, 24.0),
-        (13.0, 24.0, 8.0, 24.0, 8.0, 19.0),
-    ] {
-        let mut pb = PathBuilder::new();
-        pb.move_to(ax * s, ay * s);
-        pb.line_to(bx * s, by * s);
-        pb.line_to(cx * s, cy * s);
-        if let Some(p) = pb.finish() {
-            pm.stroke_path(&p, &paint, &st, Transform::identity(), None);
-        }
-    }
-    pm.take_demultiplied()
 }
 
 // ── Ikona w zasobniku (obok zegara) ──────────────────────────────────────────
@@ -206,7 +182,7 @@ pub fn create_tray(on_action: impl Fn(TrayAction) + Send + Sync + 'static) -> Op
         }
     })));
 
-    let icon = Icon::from_rgba(app_icon_rgba(32), 32, 32).ok()?;
+    let icon = Icon::from_rgba(tray_icon_rgba(32), 32, 32).ok()?;
     let tray = TrayIconBuilder::new()
         .with_tooltip("SnapCiach")
         .with_menu(Box::new(menu))

@@ -1,5 +1,9 @@
 # Zmiany w SnapCiach
 
+## 0.6.1
+- Nowa ikona w stylu Glint: ciemny kafelek z fioletowo-karmazynową poświatą i świecącymi nożyczkami
+- Ikona przy zegarze: sam świecący znak (jak w Glint)
+
 ## 0.6.0
 - Nowy wygląd w stylu Fernnote: menu po lewej z animowaną pigułką, duży nagłówek, karty, poświata w tle
 - Czcionki Manrope i Sora, gradientowe przyciski z błyskiem, przełączniki i chipy jak w Fernnote
