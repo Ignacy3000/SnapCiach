@@ -1292,6 +1292,10 @@ pub fn run(updated: bool) {
     let Some(_instance) = update::SingleInstance::acquire("SnapCiach-agent", updated) else { return };
     winutil::migrate_autostart();
     std::thread::spawn(winutil::refresh_icons_after_update);
+    if !updated {
+        // Nowa sesja (włączenie komputera / logowanie): okno pokaże powitanie Flint Studio raz.
+        crate::ui::new_session();
+    }
 
     let cfg = Config::load();
     set_theme(&cfg.theme);

@@ -1,5 +1,10 @@
 # Zmiany w SnapCiach
 
+## 0.8.1
+- Ekran powitalny Flint Studio pokazuje się tylko raz po włączeniu komputera (pierwsze otwarcie okna), potem okno otwiera się od razu
+- Po aktualizacji nie pokazuje się ponownie
+- Dalej można go całkiem wyłączyć: Ustawienia → Wygląd i dźwięki → „Ekran powitalny”
+
 ## 0.8.0
 - SnapCiach jest teraz częścią Flint Studio
 - Ekran powitalny Flint Studio przy otwieraniu okna (klik albo dowolny klawisz pomija, można wyłączyć w Ustawieniach)

@@ -185,7 +185,7 @@ fn en(pl: &str) -> Option<&'static str> {
         "Nie udało się otworzyć okna: {}\n\nSkróty dalej działają w tle." => "Couldn't open the window: {}\n\nShortcuts still work in the background.",
         "Część Flint Studio" => "Part of Flint Studio",
         "Ekran powitalny" => "Splash screen",
-        "logo Flint Studio przy otwieraniu okna" => "Flint Studio logo when the window opens",
+        "logo Flint Studio raz po włączeniu komputera" => "Flint Studio logo once after starting the PC",
         // ── Motywy
         "Las" => "Forest",
         "Zachód słońca" => "Sunset",

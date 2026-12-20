@@ -17,7 +17,7 @@ fn port_file() -> std::path::PathBuf {
     crate::config::data_dir().join("agent.port")
 }
 
-fn random_token() -> String {
+pub fn random_token() -> String {
     use std::hash::{BuildHasher, Hasher};
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
     h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));

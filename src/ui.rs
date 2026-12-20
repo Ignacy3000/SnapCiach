@@ -699,6 +699,33 @@ fn png_texture(ctx: &egui::Context, name: &str, bytes: &[u8]) -> TextureHandle {
 
 static FLINT_TILE: &[u8] = include_bytes!("../assets/flint-studio.png");
 static FLINT_MARK: &[u8] = include_bytes!("../assets/flint-studio-mark.png");
+fn session_file() -> std::path::PathBuf {
+    crate::config::data_dir().join("sesja")
+}
+fn splash_seen_file() -> std::path::PathBuf {
+    crate::config::data_dir().join("powitanie")
+}
+
+/// Agent przy starcie (nie po aktualizacji) zaczyna nową sesję.
+pub fn new_session() {
+    let _ = std::fs::create_dir_all(crate::config::data_dir());
+    let _ = std::fs::write(session_file(), crate::ipc::random_token());
+}
+
+/// Czy w tej sesji (od włączenia komputera) powitania jeszcze nie było.
+fn splash_due() -> bool {
+    let session = std::fs::read_to_string(session_file()).unwrap_or_default();
+    let seen = std::fs::read_to_string(splash_seen_file()).unwrap_or_default();
+    session.is_empty() || session.trim() != seen.trim()
+}
+
+/// Zapamiętuje, że powitanie w tej sesji już było.
+fn mark_splash_seen() {
+    if let Ok(session) = std::fs::read_to_string(session_file()) {
+        let _ = std::fs::write(splash_seen_file(), session);
+    }
+}
+
 /// Jak długo trwa ekran powitalny (sekundy).
 const SPLASH_LEN: f32 = 2.0;
 
@@ -842,7 +869,7 @@ impl WinApp {
             flint_mark: png_texture(ctx, "flint-mark", FLINT_MARK),
             splash: None,
         };
-        if app.cfg.splash && std::env::var("SNAPCIACH_VIEW").is_err() {
+        if app.cfg.splash && splash_due() && std::env::var("SNAPCIACH_VIEW").is_err() {
             app.splash = Some(Instant::now());
         }
         app.load_app_icons(ctx);
@@ -2016,7 +2043,7 @@ impl WinApp {
                                     changed = true;
                                 }
                             });
-                            row(ui, t("Ekran powitalny"), t("logo Flint Studio przy otwieraniu okna"), |ui| changed |= switch(ui, g, &mut this.cfg.splash));
+                            row(ui, t("Ekran powitalny"), t("logo Flint Studio raz po włączeniu komputera"), |ui| changed |= switch(ui, g, &mut this.cfg.splash));
                             ui.label(RichText::new(t("Motyw")).font(bold(12.0)).color(muted_c()));
                             ui.add_space(2.0);
                             if let Some(key) = theme_tiles(ui, g, &this.cfg.theme) {
@@ -2167,6 +2194,8 @@ impl WinApp {
         }
         if age >= SPLASH_LEN {
             self.splash = None;
+            // Zapis na końcu: agent uruchomiony przez okno zdąży już założyć sesję.
+            mark_splash_seen();
             return;
         }
         ctx.request_repaint();
