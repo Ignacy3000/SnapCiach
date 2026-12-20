@@ -3,6 +3,7 @@
 //! Adres repozytorium jest wpisywany przy budowaniu na GitHubie (zmienna SNAPCIACH_REPO,
 //! np. "twoj-login/SnapCiach"). Wersja zbudowana lokalnie bez tej zmiennej nie aktualizuje się.
 
+use crate::i18n::t;
 use serde::Deserialize;
 use std::time::Duration;
 
@@ -76,7 +77,7 @@ fn latest_release(agent: &ureq::Agent) -> Result<Option<Release>, String> {
 /// Tylko sprawdza, czy jest nowsza wersja (nic nie pobiera).
 pub fn check() -> Result<Option<Available>, String> {
     if REPO.is_none() {
-        return Err("ta wersja nie ma włączonych aktualizacji".into());
+        return Err(t("ta wersja nie ma włączonych aktualizacji").into());
     }
     Ok(latest_release(&http())?.map(|r| Available {
         version: r.tag_name.trim_start_matches(['v', 'V']).to_string(),

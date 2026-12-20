@@ -7,6 +7,8 @@ fn main() {
         res.set_icon("assets/snapciach.ico");
         res.set("FileDescription", "SnapCiach");
         res.set("ProductName", "SnapCiach");
+        res.set("CompanyName", "Flint Studio");
+        res.set("LegalCopyright", "© Flint Studio");
         if let Err(e) = res.compile() {
             println!("cargo:warning=Nie udało się dodać ikony: {e}");
         }

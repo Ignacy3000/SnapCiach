@@ -14,6 +14,7 @@
 //   Ctrl+Z cofnij · Ctrl+C kopiuj · Ctrl+S zapisz · Ctrl+Shift+S zapisz jako
 //   Esc / prawy przycisk = zamknij (wycinek zostaje w schowku)
 
+use crate::i18n::{t, tf};
 use std::num::NonZeroU32;
 use std::str::FromStr;
 use std::sync::mpsc::Sender;
@@ -466,8 +467,8 @@ impl App {
         match action {
             // Okno zapisu / inna aplikacja musi być widoczna — znikamy od razu.
             Action::SaveAs | Action::Send(_) => self.hide(),
-            Action::Copy => self.start_outro("Skopiowano do schowka"),
-            Action::Save => self.start_outro("Zapisano i skopiowano"),
+            Action::Copy => self.start_outro(t("Skopiowano do schowka")),
+            Action::Save => self.start_outro(t("Zapisano i skopiowano")),
         }
     }
 
@@ -810,7 +811,7 @@ fn draw_selection(fr: &mut Frame, sel: (i32, i32, i32, i32), s: f32, corner_t: f
 /// Podpis z rozmiarem zaznaczenia (i grubością pędzla po zmianie kółkiem).
 fn size_pill(fr: &mut Frame, text: &Text, shot: &Shot, sel: (i32, i32, i32, i32), s: f32, width: Option<f32>) {
     let label = match width {
-        Some(wd) => format!("{} × {}  ·  grubość {} px", sel.2, sel.3, wd as i32),
+        Some(wd) => tf("{} × {}  ·  grubość {} px", &[&sel.2, &sel.3, &(wd as i32)]),
         None => format!("{} × {}", sel.2, sel.3),
     };
     let px = 13.0 * s;
@@ -1230,6 +1231,10 @@ impl App {
             "reload" => {
                 self.cfg = Config::load();
                 set_theme(&self.cfg.theme);
+                crate::i18n::set_lang(&self.cfg.lang);
+                if let Some(tr) = &self._tray {
+                    tr.relabel();
+                }
                 sounds::set_enabled(self.cfg.sounds);
                 let apps = self.cfg.apps.clone();
                 std::thread::spawn(move || crate::icons::refresh(&apps, false));
@@ -1290,6 +1295,7 @@ pub fn run(updated: bool) {
 
     let cfg = Config::load();
     set_theme(&cfg.theme);
+    crate::i18n::set_lang(&cfg.lang);
     sounds::set_enabled(cfg.sounds);
     let apps = cfg.apps.clone();
     std::thread::spawn(move || crate::icons::refresh(&apps, false));
@@ -1396,7 +1402,7 @@ mod preview {
             let x = match l.right { Some(r) => r - text.measure(&l.text, l.px), None => l.x };
             text.draw(&mut fr, &l.text, x, l.baseline, l.px, l.color, l.alpha);
         }
-        pill(&mut fr, &text, "Skopiowano do schowka", 1100.0, 760.0, 14.0 * s, s, 255, true);
+        pill(&mut fr, &text, t("Skopiowano do schowka"), 1100.0, 760.0, 14.0 * s, s, 255, true);
         let bar = ModeBar::layout((0, 0, w, h), s);
         let bpm = bar.render(SnipMode::Window, Some(BarBtn::Mode(SnipMode::Free))).unwrap();
         fr.blit_alpha(&bpm, bar.x - bar.margin, bar.y - bar.margin, 255);

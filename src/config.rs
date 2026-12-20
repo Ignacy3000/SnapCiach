@@ -55,6 +55,12 @@ pub struct Config {
     /// Motyw kolorów (nazwa z theme::THEMES).
     #[serde(default = "default_theme")]
     pub theme: String,
+    /// Ekran powitalny Flint Studio przy otwieraniu okna.
+    #[serde(default = "yes")]
+    pub splash: bool,
+    /// Język interfejsu: "pl" albo "en".
+    #[serde(default = "default_lang")]
+    pub lang: String,
     /// Aplikacje w panelu „Wyślij do”.
     #[serde(default = "default_targets")]
     pub apps: Vec<AppTarget>,
@@ -70,6 +76,10 @@ pub fn default_hotkeys() -> Vec<String> {
 
 fn default_mode() -> String {
     "rect".into()
+}
+
+fn default_lang() -> String {
+    "pl".into()
 }
 
 fn default_theme() -> String {
@@ -107,6 +117,8 @@ impl Default for Config {
             hotkeys: default_hotkeys(),
             mode: default_mode(),
             theme: default_theme(),
+            lang: default_lang(),
+            splash: true,
             sounds: true,
             apps: default_targets(),
         }

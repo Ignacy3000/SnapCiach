@@ -1,5 +1,6 @@
 //! Panel akcji obok zaznaczenia: Kopiuj, Zapisz, Zapisz jako, Wyślij do…
 
+use crate::i18n::t;
 use crate::config::AppTarget;
 use crate::gfx::rounded_rect_path;
 use crate::theme::*;
@@ -46,13 +47,13 @@ pub struct Panel {
 impl Panel {
     pub fn layout(sel: (i32, i32, i32, i32), mon: (i32, i32, i32, i32), s: f32, apps: &[AppTarget]) -> Self {
         let mut rows = Vec::new();
-        rows.push(Row::Header("Wycinek"));
-        rows.push(Row::Button { btn: PanelBtn::Copy, label: "Kopiuj".into(), keys: "Ctrl+C", dot: None });
-        rows.push(Row::Button { btn: PanelBtn::Save, label: "Zapisz".into(), keys: "Ctrl+S", dot: None });
-        rows.push(Row::Button { btn: PanelBtn::SaveAs, label: "Zapisz jako…".into(), keys: "Ctrl+Shift+S", dot: None });
+        rows.push(Row::Header(t("Wycinek")));
+        rows.push(Row::Button { btn: PanelBtn::Copy, label: t("Kopiuj").into(), keys: "Ctrl+C", dot: None });
+        rows.push(Row::Button { btn: PanelBtn::Save, label: t("Zapisz").into(), keys: "Ctrl+S", dot: None });
+        rows.push(Row::Button { btn: PanelBtn::SaveAs, label: t("Zapisz jako…").into(), keys: "Ctrl+Shift+S", dot: None });
         if !apps.is_empty() {
-            rows.push(Row::Header("Wyślij do"));
-            rows.push(Row::Hint("wkleja — Enter naciskasz Ty"));
+            rows.push(Row::Header(t("Wyślij do")));
+            rows.push(Row::Hint(t("wkleja — Enter naciskasz Ty")));
             for (i, a) in apps.iter().enumerate() {
                 let dot = Some((a.color[0], a.color[1], a.color[2]));
                 rows.push(Row::Button { btn: PanelBtn::Send(i), label: a.name.clone(), keys: "", dot });

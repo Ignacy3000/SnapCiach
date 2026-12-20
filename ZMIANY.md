@@ -1,5 +1,12 @@
 # Zmiany w SnapCiach
 
+## 0.8.0
+- SnapCiach jest teraz częścią Flint Studio
+- Ekran powitalny Flint Studio przy otwieraniu okna (klik albo dowolny klawisz pomija, można wyłączyć w Ustawieniach)
+- Plakietka „Flint Studio” na dole menu — kliknij, żeby zobaczyć powitanie jeszcze raz
+- Język: polski albo angielski (Ustawienia → Ogólne → Język) — okno, nakładka, menu przy zegarze i komunikaty
+- Wydawca w instalatorze i we właściwościach pliku: Flint Studio
+
 ## 0.7.1
 - Własny górny pasek okna w stylu Ferrnote zamiast systemowego: logo, pole „Wytnij” na środku, cienkie przyciski okna
 - Przeciąganie za pasek, podwójny klik maksymalizuje, zmiana rozmiaru od krawędzi

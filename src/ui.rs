@@ -3,6 +3,7 @@
 //! gradientowe przyciski z błyskiem, przełączniki i „chipy”.
 //! Okno to osobny proces; wycinaniem zajmuje się program w tle (agent) — rozmawiają przez ipc.rs.
 
+use crate::i18n::{t, tf};
 use crate::config::{self, AppTarget, Config};
 use crate::modebar::{mode_icon, SnipMode};
 use crate::sounds::{self, Sound};
@@ -381,7 +382,7 @@ fn theme_tiles(ui: &mut egui::Ui, g: &Gfx, current: &str) -> Option<&'static str
         let dot = egui::pos2(sw.right() - 14.0, sw.bottom() - 14.0);
         p.circle_filled(dot, 8.0, c(t.bg));
         p.circle_stroke(dot, 8.0, Stroke::new(2.0, Color32::from_white_alpha(178)));
-        p.text(egui::pos2(r.left() + 11.0, sw.bottom() + 13.0), egui::Align2::LEFT_CENTER, t.name, display(13.0), text_c());
+        p.text(egui::pos2(r.left() + 11.0, sw.bottom() + 13.0), egui::Align2::LEFT_CENTER, crate::i18n::t(t.name), display(13.0), text_c());
         if resp.clicked() && !on {
             sounds::play(Sound::Click);
             picked = Some(t.key);
@@ -409,7 +410,7 @@ fn row(ui: &mut egui::Ui, title: &str, sub: &str, control: impl FnOnce(&mut egui
 
 /// Skrót jako klawisze: [Ctrl] + [Shift] + [S].
 fn keycaps(ui: &mut egui::Ui, hotkey: &str, active: bool) -> egui::Response {
-    let parts: Vec<String> = if hotkey.trim().is_empty() { vec!["brak".into()] } else { pretty_hotkey(hotkey).split(" + ").map(String::from).collect() };
+    let parts: Vec<String> = if hotkey.trim().is_empty() { vec![t("brak").into()] } else { pretty_hotkey(hotkey).split(" + ").map(String::from).collect() };
     let font = bold(13.0);
     let widths: Vec<f32> = parts.iter().map(|s| ui.painter().layout_no_wrap(s.clone(), font.clone(), text_c()).size().x + 18.0).collect();
     let total: f32 = widths.iter().sum::<f32>() + parts.len().saturating_sub(1) as f32 * 16.0;
@@ -426,7 +427,7 @@ fn keycaps(ui: &mut egui::Ui, hotkey: &str, active: bool) -> egui::Response {
     }
     if active {
         let t = ctx.input(|i| i.time) as f32;
-        p.text(rect.center(), egui::Align2::CENTER_CENTER, "Naciśnij skrót…  (Esc = anuluj)", font, alpha(text_c(), 0.55 + 0.45 * (t * 4.0).sin()));
+        p.text(rect.center(), egui::Align2::CENTER_CENTER, crate::i18n::t("Naciśnij skrót…  (Esc = anuluj)"), font, alpha(text_c(), 0.55 + 0.45 * (t * 4.0).sin()));
         ctx.request_repaint();
         return resp;
     }
@@ -535,7 +536,7 @@ fn stamp_label(p: &std::path::Path) -> String {
 /// "alt+shift+KeyS" → "Alt + Shift + S".
 pub fn pretty_hotkey(s: &str) -> String {
     if s.trim().is_empty() {
-        return "brak".into();
+        return t("brak").into();
     }
     s.split('+')
         .map(|t| {
@@ -583,21 +584,10 @@ fn key_token(k: egui::Key) -> Option<String> {
 fn greeting() -> &'static str {
     use chrono::Timelike;
     match chrono::Local::now().hour() {
-        5..=11 => "Dzień dobry",
-        12..=17 => "Miłego popołudnia",
-        _ => "Dobry wieczór",
+        5..=11 => t("Dzień dobry"),
+        12..=17 => t("Miłego popołudnia"),
+        _ => t("Dobry wieczór"),
     }
-}
-
-fn polish_count(n: usize) -> String {
-    let word = if n == 1 {
-        "wycinek"
-    } else if (2..=4).contains(&(n % 10)) && !(12..=14).contains(&(n % 100)) {
-        "wycinki"
-    } else {
-        "wycinków"
-    };
-    format!("{n} {word}")
 }
 
 // ── Stan okna ────────────────────────────────────────────────────────────────
@@ -693,7 +683,24 @@ struct WinApp {
     nav_icons: [Option<TextureHandle>; 3],
     logo: TextureHandle,
     scissors: Option<TextureHandle>,
+    /// Logo Flint Studio: kafelek (plakietka) i sam znak (ekran powitalny).
+    flint_tile: TextureHandle,
+    flint_mark: TextureHandle,
+    /// Ekran powitalny Flint Studio — kiedy się zaczął.
+    splash: Option<Instant>,
 }
+
+/// Obrazek PNG wbudowany w program → tekstura.
+fn png_texture(ctx: &egui::Context, name: &str, bytes: &[u8]) -> TextureHandle {
+    let img = image::load_from_memory(bytes).map(|i| i.to_rgba8()).unwrap_or_else(|_| image::RgbaImage::new(1, 1));
+    let size = [img.width() as usize, img.height() as usize];
+    ctx.load_texture(name, ColorImage::from_rgba_unmultiplied(size, img.as_raw()), egui::TextureOptions::LINEAR)
+}
+
+static FLINT_TILE: &[u8] = include_bytes!("../assets/flint-studio.png");
+static FLINT_MARK: &[u8] = include_bytes!("../assets/flint-studio-mark.png");
+/// Jak długo trwa ekran powitalny (sekundy).
+const SPLASH_LEN: f32 = 2.0;
 
 fn apply_style(ctx: &egui::Context) {
     let mut v = egui::Visuals::dark();
@@ -764,6 +771,7 @@ impl WinApp {
         let ctx = &cc.egui_ctx;
         let cfg = Config::load();
         theme::set_theme(&cfg.theme);
+        crate::i18n::set_lang(&cfg.lang);
         sounds::set_enabled(cfg.sounds);
         load_fonts(ctx);
         apply_style(ctx);
@@ -830,7 +838,13 @@ impl WinApp {
             nav_icons: [icon_texture(ctx, "nav-grid", draw_grid), icon_texture(ctx, "nav-send", draw_send), icon_texture(ctx, "nav-gear", draw_gear)],
             logo,
             scissors: icon_texture(ctx, "nozyczki", draw_scissors),
+            flint_tile: png_texture(ctx, "flint-tile", FLINT_TILE),
+            flint_mark: png_texture(ctx, "flint-mark", FLINT_MARK),
+            splash: None,
         };
+        if app.cfg.splash && std::env::var("SNAPCIACH_VIEW").is_err() {
+            app.splash = Some(Instant::now());
+        }
         app.load_app_icons(ctx);
         if update::REPO.is_some() {
             app.check_updates(ctx);
@@ -866,7 +880,7 @@ impl WinApp {
 
     fn hotkeys_text(&self) -> String {
         let list: Vec<String> = self.cfg.hotkeys.iter().filter(|h| !h.trim().is_empty()).map(|h| pretty_hotkey(h)).collect();
-        if list.is_empty() { "brak".into() } else { list.join(" lub ") }
+        if list.is_empty() { t("brak").into() } else { list.join(&format!(" {} ", t("lub"))) }
     }
 
     fn go(&mut self, v: View) {
@@ -896,15 +910,15 @@ impl WinApp {
             to_save.hotkeys = config::default_hotkeys();
         }
         if let Err(e) = to_save.save() {
-            self.toast(format!("Nie udało się zapisać: {e}"));
+            self.toast(tf("Nie udało się zapisać: {}", &[&e]));
             return;
         }
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             let msg = match ipc::send("reload", Duration::from_secs(5)) {
-                Ok(r) if r == "ok" => "Zapisano".to_string(),
-                Ok(r) => format!("Skrót nie działa: {}", r.trim_start_matches("err ")),
-                Err(_) => "Zapisano".to_string(),
+                Ok(r) if r == "ok" => t("Zapisano").to_string(),
+                Ok(r) => tf("Skrót nie działa: {}", &[&r.trim_start_matches("err ")]),
+                Err(_) => t("Zapisano").to_string(),
             };
             let _ = tx.send(Msg::Toast(msg));
         });
@@ -1031,9 +1045,9 @@ impl WinApp {
         match res {
             Ok(()) => {
                 sounds::play(Sound::Snip);
-                self.toast("Skopiowano do schowka");
+                self.toast(t("Skopiowano do schowka"));
             }
-            Err(e) => self.toast(format!("Nie udało się skopiować: {e}")),
+            Err(e) => self.toast(tf("Nie udało się skopiować: {}", &[&e])),
         }
     }
 
@@ -1041,10 +1055,10 @@ impl WinApp {
         let dir = self.cfg.save_dir();
         let _ = std::fs::create_dir_all(&dir);
         let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "SnapCiach.png".into());
-        if let Some(dest) = rfd::FileDialog::new().set_title("Zapisz wycinek — SnapCiach").set_directory(&dir).set_file_name(name).add_filter("Obraz PNG", &["png"]).save_file() {
+        if let Some(dest) = rfd::FileDialog::new().set_title(t("Zapisz wycinek — SnapCiach")).set_directory(&dir).set_file_name(name).add_filter(t("Obraz PNG"), &["png"]).save_file() {
             match std::fs::copy(p, &dest) {
-                Ok(_) => self.toast("Zapisano"),
-                Err(e) => self.toast(format!("Błąd zapisu: {e}")),
+                Ok(_) => self.toast(t("Zapisano")),
+                Err(e) => self.toast(tf("Błąd zapisu: {}", &[&e])),
             }
         }
     }
@@ -1106,9 +1120,9 @@ impl WinApp {
             let ir = Rect::from_center_size(egui::pos2(pill.left() + 18.0, pill.center().y), Vec2::splat(13.0));
             p.image(sc.id(), ir, UV, mix(faint_c(), hot_c(), h));
         }
-        let hint = if self.snipping { "Wycinam…".to_string() } else { format!("Wytnij  ·  {}", self.hotkeys_text()) };
+        let hint = if self.snipping { t("Wycinam…").to_string() } else { tf("Wytnij  ·  {}", &[&self.hotkeys_text()]) };
         p.text(egui::pos2(pill.left() + 32.0, pill.center().y), egui::Align2::LEFT_CENTER, hint, FontId::proportional(12.5), mix(faint_c(), text_c(), h));
-        if presp.on_hover_text("Kliknij, żeby wyciąć").clicked() && !self.snipping {
+        if presp.on_hover_text(t("Kliknij, żeby wyciąć")).clicked() && !self.snipping {
             sounds::play(Sound::Click);
             self.snip(&ctx);
         }
@@ -1193,7 +1207,7 @@ impl WinApp {
         let ctx = ui.ctx().clone();
         ui.add_space(6.0);
 
-        let items = [(View::Snips, "Wycinki", 0usize), (View::Send, "Wyślij do", 1), (View::Settings, "Ustawienia", 2)];
+        let items = [(View::Snips, t("Wycinki"), 0usize), (View::Send, t("Wyślij do"), 1), (View::Settings, t("Ustawienia"), 2)];
         let item_h = 44.0;
         let top = ui.cursor().top();
         let w = ui.available_width();
@@ -1268,22 +1282,48 @@ impl WinApp {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 let (dot, text) = match self.agent_ok {
-                    Some(true) => (GREEN, "Działa w tle · skróty aktywne"),
-                    Some(false) => (Color32::from_rgb(0xE1, 0x1D, 0x48), "Program w tle nie odpowiada"),
-                    None => (faint_c(), "Uruchamiam…"),
+                    Some(true) => (GREEN, t("Działa w tle · skróty aktywne")),
+                    Some(false) => (Color32::from_rgb(0xE1, 0x1D, 0x48), t("Program w tle nie odpowiada")),
+                    None => (faint_c(), t("Uruchamiam…")),
                 };
                 let (r, _) = ui.allocate_exact_size(egui::vec2(8.0, 12.0), Sense::hover());
                 let pulse = 0.5 + 0.5 * ((ctx.input(|i| i.time) as f32) * 2.0).sin().abs();
                 ui.painter().circle_filled(r.center(), 5.5, alpha(dot, 0.25 * pulse));
                 ui.painter().circle_filled(r.center(), 3.5, dot);
-                ui.label(RichText::new(text).size(11.5).color(muted_c()));
+                ui.add(egui::Label::new(RichText::new(text).size(11.5).color(muted_c())).truncate());
             });
-            ui.label(RichText::new(format!("SnapCiach {}", update::VERSION)).size(11.0).color(faint_c()));
+            ui.add_space(6.0);
+            self.flint_badge(ui);
         }
         let h = ui.cursor().top() - start;
         if (h - foot_h).abs() > 0.5 {
             ctx.data_mut(|d| d.insert_temp(foot_id, h));
             ctx.request_repaint();
+        }
+    }
+
+    /// Plakietka „Flint Studio” — SnapCiach jest częścią Flint Studio.
+    /// Klik pokazuje jeszcze raz ekran powitalny.
+    fn flint_badge(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let w = ui.max_rect().width().min(ui.available_width());
+        let (r, resp) = ui.allocate_exact_size(egui::vec2(w, 46.0), Sense::click());
+        hover_sound(ui, &resp);
+        let h = ctx.animate_bool_with_time(resp.id, resp.hovered(), 0.25);
+        let p = ui.painter();
+        let violet = Color32::from_rgb(0x9b, 0x5c, 0xff);
+        glow(p, r, 13.0, violet, 0.5 * h);
+        p.rect_filled(r, 13.0, Color32::from_white_alpha((5.0 + 7.0 * h) as u8));
+        p.rect_stroke(r, 13.0, Stroke::new(1.0, mix(line(), alpha(violet, 0.6), h)), egui::StrokeKind::Inside);
+        let s = 30.0 * (1.0 + 0.06 * h);
+        let ir = Rect::from_center_size(egui::pos2(r.left() + 25.0, r.center().y), Vec2::splat(s));
+        p.add(egui::epaint::RectShape::filled(ir, 8.0, Color32::WHITE).with_texture(self.flint_tile.id(), UV));
+        let x = ir.right() + 10.0;
+        p.text(egui::pos2(x, r.center().y - 8.0), egui::Align2::LEFT_CENTER, "Flint Studio", bold(13.0), mix(alpha(text_c(), 0.9), Color32::WHITE, h));
+        p.text(egui::pos2(x, r.center().y + 9.0), egui::Align2::LEFT_CENTER, format!("SnapCiach {}", update::VERSION), FontId::proportional(11.0), faint_c());
+        if resp.on_hover_text(t("Część Flint Studio")).clicked() {
+            sounds::play(Sound::Click);
+            self.splash = Some(Instant::now());
         }
     }
 
@@ -1306,43 +1346,43 @@ impl WinApp {
               ui.vertical(|ui| {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 4.0;
-                ui.label(RichText::new("AKTUALIZACJE").font(bold(10.5)).color(faint_c()).extra_letter_spacing(1.3));
+                ui.label(RichText::new(t("AKTUALIZACJE")).font(bold(10.5)).color(faint_c()).extra_letter_spacing(1.3));
                 let g = &self.g.clone();
                 match &self.upd {
                     Upd::Idle | Upd::Latest | Upd::Error(_) => {
                         let (title, sub) = match &self.upd {
-                            Upd::Latest => ("Masz najnowszą".to_string(), format!("Wersja {}", update::VERSION)),
-                            Upd::Error(e) => ("Nie udało się".to_string(), e.clone()),
-                            _ => (format!("Wersja {}", update::VERSION), "Sprawdzam po otwarciu okna".to_string()),
+                            Upd::Latest => (t("Masz najnowszą").to_string(), tf("Wersja {}", &[&update::VERSION])),
+                            Upd::Error(e) => (t("Nie udało się").to_string(), e.clone()),
+                            _ => (tf("Wersja {}", &[&update::VERSION]), t("Sprawdzam po otwarciu okna").to_string()),
                         };
                         ui.label(RichText::new(title).font(display(15.0)));
                         ui.label(RichText::new(sub).size(12.0).color(muted_c()));
                         ui.add_space(4.0);
-                        if button(ui, g, "Sprawdź aktualizacje", None, egui::vec2(ui.available_width(), 30.0), Kind::Normal).clicked() {
+                        if button(ui, g, t("Sprawdź aktualizacje"), None, egui::vec2(ui.available_width(), 30.0), Kind::Normal).clicked() {
                             self.check_updates(&ctx);
                         }
                     }
                     Upd::Checking => {
                         let dots = ".".repeat(1 + (time * 3.0) as usize % 3);
                         ui.label(RichText::new(format!("Sprawdzam{dots}")).font(display(15.0)));
-                        ui.label(RichText::new("Łączę się z GitHubem").size(12.0).color(muted_c()));
+                        ui.label(RichText::new(t("Łączę się z GitHubem")).size(12.0).color(muted_c()));
                         ctx.request_repaint_after(Duration::from_millis(120));
                     }
                     Upd::Available(a) => {
                         let a = a.clone();
-                        ui.label(RichText::new(format!("Nowa wersja {}", a.version)).font(display(15.0)));
-                        ui.label(RichText::new("Gotowa do pobrania").size(12.0).color(muted_c()));
+                        ui.label(RichText::new(tf("Nowa wersja {}", &[&a.version])).font(display(15.0)));
+                        ui.label(RichText::new(t("Gotowa do pobrania")).size(12.0).color(muted_c()));
                         ui.add_space(4.0);
-                        if button(ui, g, "Zainstaluj", None, egui::vec2(ui.available_width(), 32.0), Kind::Primary).clicked() {
+                        if button(ui, g, t("Zainstaluj"), None, egui::vec2(ui.available_width(), 32.0), Kind::Primary).clicked() {
                             self.install_update(&ctx);
                         }
-                        if button(ui, g, if self.show_notes { "Ukryj zmiany" } else { "Co nowego?" }, None, egui::vec2(ui.available_width(), 28.0), Kind::Ghost).clicked() {
+                        if button(ui, g, if self.show_notes { t("Ukryj zmiany") } else { t("Co nowego?") }, None, egui::vec2(ui.available_width(), 28.0), Kind::Ghost).clicked() {
                             self.show_notes = !self.show_notes;
                         }
                         ctx.request_repaint_after(Duration::from_millis(60));
                     }
                     Upd::Installing => {
-                        ui.label(RichText::new("Instaluję…").font(display(15.0)));
+                        ui.label(RichText::new(t("Instaluję…")).font(display(15.0)));
                         ui.add_space(4.0);
                         let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 6.0), Sense::hover());
                         let p = ui.painter();
@@ -1350,15 +1390,15 @@ impl WinApp {
                         let x = (time * 0.8).fract();
                         let seg = Rect::from_min_size(egui::pos2(r.left() + (r.width() - 60.0) * x, r.top()), egui::vec2(60.0, r.height()));
                         grad_fill(p, g, seg, 3.0, Color32::WHITE);
-                        ui.label(RichText::new("Pobieram nową wersję").size(12.0).color(muted_c()));
+                        ui.label(RichText::new(t("Pobieram nową wersję")).size(12.0).color(muted_c()));
                         ctx.request_repaint_after(Duration::from_millis(30));
                     }
                     Upd::Done(v) => {
                         let v = v.clone();
-                        ui.label(RichText::new(format!("Gotowe: {v}")).font(display(15.0)));
-                        ui.label(RichText::new("Uruchom okno ponownie").size(12.0).color(muted_c()));
+                        ui.label(RichText::new(tf("Gotowe: {}", &[&v])).font(display(15.0)));
+                        ui.label(RichText::new(t("Uruchom okno ponownie")).size(12.0).color(muted_c()));
                         ui.add_space(4.0);
-                        if button(ui, g, "Uruchom ponownie", None, egui::vec2(ui.available_width(), 32.0), Kind::Primary).clicked() {
+                        if button(ui, g, t("Uruchom ponownie"), None, egui::vec2(ui.available_width(), 32.0), Kind::Primary).clicked() {
                             update::restart_window();
                             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                         }
@@ -1377,10 +1417,10 @@ impl WinApp {
                     ui.set_opacity(t);
                     egui::Frame::new().fill(surface_solid_c()).corner_radius(18).stroke(Stroke::new(1.0, alpha(c(theme::accent_light()), 0.4))).inner_margin(18).show(ui, |ui| {
                         ui.set_width(340.0);
-                        ui.label(RichText::new(format!("Co nowego w {}", a.version)).font(display(16.0)));
+                        ui.label(RichText::new(tf("Co nowego w {}", &[&a.version])).font(display(16.0)));
                         ui.add_space(4.0);
                         egui::ScrollArea::vertical().max_height(170.0).show(ui, |ui| {
-                            let notes = if a.notes.is_empty() { "Poprawki i ulepszenia.".to_string() } else { a.notes.clone() };
+                            let notes = if a.notes.is_empty() { crate::i18n::t("Poprawki i ulepszenia.").to_string() } else { a.notes.clone() };
                             for line in notes.lines() {
                                 let l = line.trim();
                                 if l.is_empty() || l.starts_with("Pobierz") {
@@ -1425,8 +1465,8 @@ impl WinApp {
             if with_snip {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let sc = self.scissors.clone();
-                    let label = if self.snipping { "Wycinam…" } else { "Wytnij" };
-                    if button(ui, &self.g, label, sc.as_ref(), egui::vec2(170.0, 48.0), Kind::Primary).on_hover_text(format!("Skrót: {}", self.hotkeys_text())).clicked() && !self.snipping {
+                    let label = if self.snipping { t("Wycinam…") } else { t("Wytnij") };
+                    if button(ui, &self.g, label, sc.as_ref(), egui::vec2(170.0, 48.0), Kind::Primary).on_hover_text(tf("Skrót: {}", &[&self.hotkeys_text()])).clicked() && !self.snipping {
                         self.snip(&ctx);
                     }
                 });
@@ -1438,8 +1478,8 @@ impl WinApp {
     // ── Widok: Wycinki ──────────────────────────────────────────────────────
 
     fn view_snips(&mut self, ui: &mut egui::Ui) {
-        let sub = format!("{} · skrót: {}", polish_count(self.history.len()), self.hotkeys_text());
-        self.view_head(ui, "Wycinki", &sub, true);
+        let sub = tf("{} · skrót: {}", &[&crate::i18n::snips_count(self.history.len()), &self.hotkeys_text()]);
+        self.view_head(ui, t("Wycinki"), &sub, true);
         // Tryby jako chipy.
         let a = self.appear(1);
         ui.horizontal(|ui| {
@@ -1466,7 +1506,7 @@ impl WinApp {
         let a2 = self.appear(2);
         lui.set_opacity(a2);
         let g = &self.g.clone();
-        card(&mut lui, g, "Ostatnie wycinki", a2, |ui| {
+        card(&mut lui, g, t("Ostatnie wycinki"), a2, |ui| {
             ui.set_min_height((left.height() - 60.0).max(200.0));
             self.history_grid(ui);
         });
@@ -1475,20 +1515,20 @@ impl WinApp {
         egui::ScrollArea::vertical().id_salt("prawa-kolumna").auto_shrink([false, false]).show(&mut rui_outer, |rui| {
         rui.set_width(right.width() - 8.0);
         let a3 = self.appear(3);
-        card(rui, g, "Skróty", a3, |ui| {
+        card(rui, g, t("Skróty"), a3, |ui| {
             ui.set_width(ui.available_width());
             for h in self.cfg.hotkeys.clone().iter().filter(|h| !h.trim().is_empty()) {
                 keycaps(ui, h, false);
             }
-            if button(ui, g, "Zmień skróty", None, egui::vec2(ui.available_width(), 30.0), Kind::Ghost).clicked() {
+            if button(ui, g, t("Zmień skróty"), None, egui::vec2(ui.available_width(), 30.0), Kind::Ghost).clicked() {
                 self.go(View::Settings);
             }
         });
         rui.add_space(gap);
         let a4 = self.appear(4);
-        card(rui, g, "Wyślij do", a4, |ui| {
+        card(rui, g, t("Wyślij do"), a4, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new("Po zaznaczeniu wybierz aplikację w panelu — wklei, Enter dajesz Ty.").size(12.5).color(muted_c()));
+            ui.label(RichText::new(t("Po zaznaczeniu wybierz aplikację w panelu — wklei, Enter dajesz Ty.")).size(12.5).color(muted_c()));
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 for a in &self.apps {
@@ -1507,17 +1547,17 @@ impl WinApp {
                     resp.on_hover_text(&a.name);
                 }
             });
-            if button(ui, g, "Edytuj aplikacje", None, egui::vec2(ui.available_width(), 30.0), Kind::Ghost).clicked() {
+            if button(ui, g, t("Edytuj aplikacje"), None, egui::vec2(ui.available_width(), 30.0), Kind::Ghost).clicked() {
                 self.go(View::Send);
             }
         });
         rui.add_space(gap);
         let a5 = self.appear(5);
-        card(rui, g, "Szybkie ustawienia", a5, |ui| {
+        card(rui, g, t("Szybkie ustawienia"), a5, |ui| {
             ui.set_width(ui.available_width());
             let mut changed = false;
-            row(ui, "Kopiuj od razu", "po zaznaczeniu obszaru", |ui| changed |= switch(ui, g, &mut self.cfg.auto_copy));
-            row(ui, "Dźwięki", "kliknięcia i „ciach”", |ui| {
+            row(ui, t("Kopiuj od razu"), t("po zaznaczeniu obszaru"), |ui| changed |= switch(ui, g, &mut self.cfg.auto_copy));
+            row(ui, t("Dźwięki"), t("kliknięcia i „ciach”"), |ui| {
                 if switch(ui, g, &mut self.cfg.sounds) {
                     sounds::set_enabled(self.cfg.sounds);
                     changed = true;
@@ -1539,8 +1579,8 @@ impl WinApp {
                     ui.add(egui::Image::new(sc).fit_to_exact_size(Vec2::splat(56.0)).tint(alpha(c(theme::accent_light()), 0.45)));
                 }
                 ui.add_space(6.0);
-                ui.label(RichText::new("Pusto i spokojnie").font(display(16.0)).color(muted_c()));
-                ui.label(RichText::new(format!("Kliknij „Wytnij” albo naciśnij {}", self.hotkeys_text())).size(13.0).color(faint_c()));
+                ui.label(RichText::new(t("Pusto i spokojnie")).font(display(16.0)).color(muted_c()));
+                ui.label(RichText::new(tf("Kliknij „Wytnij” albo naciśnij {}", &[&self.hotkeys_text()])).size(13.0).color(faint_c()));
             });
             return;
         }
@@ -1595,7 +1635,7 @@ impl WinApp {
                     action = Some((i, "copy"));
                 }
                 resp.context_menu(|ui| {
-                    for (label, act) in [("Kopiuj", "copy"), ("Otwórz", "open"), ("Zapisz jako…", "saveas"), ("Pokaż w folderze", "folder"), ("Usuń", "delete")] {
+                    for (label, act) in [(t("Kopiuj"), "copy"), (t("Otwórz"), "open"), (t("Zapisz jako…"), "saveas"), (t("Pokaż w folderze"), "folder"), (t("Usuń"), "delete")] {
                         if ui.button(label).clicked() {
                             action = Some((i, act));
                             ui.close();
@@ -1667,7 +1707,7 @@ impl WinApp {
                     child.set_opacity(((z - 0.6) / 0.4).clamp(0.0, 1.0));
                     child.spacing_mut().item_spacing.x = 6.0;
                     let w = (bar.width() - 18.0) / 4.0;
-                    for (label, act, kind) in [("Kopiuj", "copy", Kind::Primary), ("Zapisz", "saveas", Kind::Normal), ("Otwórz", "open", Kind::Normal), ("Usuń", "delete", Kind::Danger)] {
+                    for (label, act, kind) in [(t("Kopiuj"), "copy", Kind::Primary), (t("Zapisz"), "saveas", Kind::Normal), (t("Otwórz"), "open", Kind::Normal), (t("Usuń"), "delete", Kind::Danger)] {
                         if button(&mut child, g, label, None, egui::vec2(w, 32.0), kind).clicked() {
                             action = Some((i, act));
                         }
@@ -1687,7 +1727,7 @@ impl WinApp {
                     self.history.remove(i);
                     self.zoomed = None;
                     self.hover_card = None;
-                    self.toast("Usunięto");
+                    self.toast(t("Usunięto"));
                 }
                 _ => {}
             }
@@ -1697,13 +1737,13 @@ impl WinApp {
     // ── Widok: Wyślij do ────────────────────────────────────────────────────
 
     fn view_send(&mut self, ui: &mut egui::Ui) {
-        self.view_head(ui, "Wyślij do", "Aplikacje w panelu po zaznaczeniu — SnapCiach wkleja, Enter dajesz Ty", false);
+        self.view_head(ui, t("Wyślij do"), t("Aplikacje w panelu po zaznaczeniu — SnapCiach wkleja, Enter dajesz Ty"), false);
         let g = &self.g.clone();
         let ctx = ui.ctx().clone();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.set_max_width(760.0);
             let a = self.appear(1);
-            card(ui, g, "Aplikacje", a, |ui| {
+            card(ui, g, t("Aplikacje"), a, |ui| {
                 ui.set_width(ui.available_width());
                 let mut remove = None;
                 let mut swap = None;
@@ -1731,22 +1771,22 @@ impl WinApp {
                             }
                             if hv > 0.01 {
                                 ui.painter().rect_filled(rr, 10.0, Color32::from_black_alpha((140.0 * hv) as u8));
-                                ui.painter().text(rr.center(), egui::Align2::CENTER_CENTER, "Zmień", bold(10.5), alpha(Color32::WHITE, hv));
+                                ui.painter().text(rr.center(), egui::Align2::CENTER_CENTER, t("Zmień"), bold(10.5), alpha(Color32::WHITE, hv));
                             }
-                            if iresp.on_hover_text("Wybierz własny obrazek").clicked() {
+                            if iresp.on_hover_text(t("Wybierz własny obrazek")).clicked() {
                                 pick_image = Some(i);
                             }
                             if ui.add(egui::TextEdit::singleline(&mut self.apps[i].name).font(bold(14.5)).frame(egui::Frame::NONE).desired_width(180.0)).changed() {
                                 changed = true;
                             }
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if button(ui, g, "Usuń", None, egui::vec2(58.0, 30.0), Kind::Danger).clicked() {
+                                if button(ui, g, t("Usuń"), None, egui::vec2(58.0, 30.0), Kind::Danger).clicked() {
                                     remove = Some(i);
                                 }
-                                if button(ui, g, if expanded { "Zwiń" } else { "Szczegóły" }, None, egui::vec2(88.0, 30.0), Kind::Ghost).clicked() {
+                                if button(ui, g, if expanded { t("Zwiń") } else { t("Szczegóły") }, None, egui::vec2(88.0, 30.0), Kind::Ghost).clicked() {
                                     self.expanded_app = if expanded { None } else { Some(i) };
                                 }
-                                if i > 0 && button(ui, g, "Wyżej", None, egui::vec2(62.0, 30.0), Kind::Ghost).clicked() {
+                                if i > 0 && button(ui, g, t("Wyżej"), None, egui::vec2(62.0, 30.0), Kind::Ghost).clicked() {
                                     swap = Some((i - 1, i));
                                 }
                             });
@@ -1758,25 +1798,25 @@ impl WinApp {
                             let a = &mut self.apps[i];
                             let has_image = !a.image.trim().is_empty();
                             egui::Grid::new(("appgrid", i)).num_columns(2).spacing(egui::vec2(12.0, 8.0)).show(ui, |ui| {
-                                ui.label(RichText::new("Obrazek").font(bold(12.0)).color(muted_c()));
+                                ui.label(RichText::new(t("Obrazek")).font(bold(12.0)).color(muted_c()));
                                 ui.horizontal(|ui| {
-                                    if button(ui, g, "Wybierz obrazek…", None, egui::vec2(140.0, 30.0), Kind::Normal).clicked() {
+                                    if button(ui, g, t("Wybierz obrazek…"), None, egui::vec2(140.0, 30.0), Kind::Normal).clicked() {
                                         pick_image = Some(i);
                                     }
-                                    if has_image && button(ui, g, "Usuń obrazek", None, egui::vec2(110.0, 30.0), Kind::Ghost).clicked() {
+                                    if has_image && button(ui, g, t("Usuń obrazek"), None, egui::vec2(110.0, 30.0), Kind::Ghost).clicked() {
                                         clear_image = Some(i);
                                     }
                                     if !has_image {
-                                        ui.label(RichText::new("teraz: ikonka programu").size(12.0).color(faint_c()));
+                                        ui.label(RichText::new(t("teraz: ikonka programu")).size(12.0).color(faint_c()));
                                     }
                                 });
                                 ui.end_row();
-                                ui.label(RichText::new("Kolor").font(bold(12.0)).color(muted_c()));
+                                ui.label(RichText::new(t("Kolor")).font(bold(12.0)).color(muted_c()));
                                 if ui.color_edit_button_srgb(&mut a.color).changed() {
                                     changed = true;
                                 }
                                 ui.end_row();
-                                for (label, val, hint) in [("Program", &mut a.exe, "np. discord.exe"), ("Tytuł karty", &mut a.title, "np. Discord"), ("Gdy zamknięta", &mut a.open, "adres strony albo discord://")] {
+                                for (label, val, hint) in [(t("Program"), &mut a.exe, t("np. discord.exe")), (t("Tytuł karty"), &mut a.title, t("np. Discord")), (t("Gdy zamknięta"), &mut a.open, t("adres strony albo discord://"))] {
                                     ui.label(RichText::new(label).font(bold(12.0)).color(muted_c()));
                                     if ui.add(egui::TextEdit::singleline(val).hint_text(hint).desired_width(f32::INFINITY).margin(egui::vec2(10.0, 7.0))).changed() {
                                         changed = true;
@@ -1790,8 +1830,8 @@ impl WinApp {
                 }
                 if let Some(i) = pick_image {
                     let file = rfd::FileDialog::new()
-                        .set_title("Wybierz obrazek dla aplikacji — SnapCiach")
-                        .add_filter("Obrazy", &["png", "jpg", "jpeg", "webp", "ico", "bmp", "gif"])
+                        .set_title(t("Wybierz obrazek dla aplikacji — SnapCiach"))
+                        .add_filter(t("Obrazy"), &["png", "jpg", "jpeg", "webp", "ico", "bmp", "gif"])
                         .pick_file();
                     if let Some(f) = file {
                         match icons::import_image(&f, &self.apps[i].name) {
@@ -1800,7 +1840,7 @@ impl WinApp {
                                 changed = true;
                                 self.load_app_icons(&ctx);
                                 sounds::play(Sound::Snip);
-                                self.toast("Dodano obrazek");
+                                self.toast(t("Dodano obrazek"));
                             }
                             Err(e) => self.toast(e),
                         }
@@ -1822,12 +1862,12 @@ impl WinApp {
                 }
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    if button(ui, g, "+  Dodaj aplikację", None, egui::vec2(170.0, 36.0), Kind::Primary).clicked() {
-                        self.apps.push(AppDraft { name: "Nowa aplikacja".into(), exe: String::new(), title: String::new(), open: String::new(), color: [0xE1, 0x1D, 0x48], image: String::new() });
+                    if button(ui, g, t("+  Dodaj aplikację"), None, egui::vec2(170.0, 36.0), Kind::Primary).clicked() {
+                        self.apps.push(AppDraft { name: t("Nowa aplikacja").into(), exe: String::new(), title: String::new(), open: String::new(), color: [0xE1, 0x1D, 0x48], image: String::new() });
                         self.expanded_app = Some(self.apps.len() - 1);
                         changed = true;
                     }
-                    if button(ui, g, "Odśwież ikonki", None, egui::vec2(130.0, 36.0), Kind::Normal).clicked() {
+                    if button(ui, g, t("Odśwież ikonki"), None, egui::vec2(130.0, 36.0), Kind::Normal).clicked() {
                         let apps: Vec<AppTarget> = self.apps.iter().map(AppDraft::to_target).collect();
                         let tx = self.tx.clone();
                         let c2 = ctx.clone();
@@ -1837,7 +1877,7 @@ impl WinApp {
                             c2.request_repaint();
                         });
                     }
-                    if button(ui, g, "Przywróć domyślne", None, egui::vec2(150.0, 36.0), Kind::Ghost).clicked() {
+                    if button(ui, g, t("Przywróć domyślne"), None, egui::vec2(150.0, 36.0), Kind::Ghost).clicked() {
                         self.apps = config::default_targets().iter().map(AppDraft::from).collect();
                         changed = true;
                     }
@@ -1873,7 +1913,7 @@ impl WinApp {
                 if let Some(tok) = key_token(key) {
                     let is_f = tok.starts_with('F') && tok.len() <= 3;
                     if !(modifiers.ctrl || modifiers.alt || modifiers.shift || is_f) {
-                        self.toast("Dodaj Ctrl, Alt albo Shift");
+                        self.toast(t("Dodaj Ctrl, Alt albo Shift"));
                         continue;
                     }
                     let mut parts = Vec::new();
@@ -1901,7 +1941,7 @@ impl WinApp {
     }
 
     fn view_settings(&mut self, ui: &mut egui::Ui) {
-        self.view_head(ui, "Ustawienia", "Zmiany zapisują się same", false);
+        self.view_head(ui, t("Ustawienia"), t("Zmiany zapisują się same"), false);
         let g = &self.g.clone();
         let ctx = ui.ctx().clone();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -1913,16 +1953,16 @@ impl WinApp {
                 let a = this.appear(1 + idx);
                 match idx {
                     0 => {
-                        card(ui, g, "Skróty klawiszowe", a, |ui| {
+                        card(ui, g, t("Skróty klawiszowe"), a, |ui| {
                             ui.set_width(colw - 42.0);
                             while this.cfg.hotkeys.len() < 2 {
                                 this.cfg.hotkeys.push(String::new());
                             }
-                            for (slot, label) in [(0usize, "Główny skrót"), (1, "Zapasowy skrót")] {
+                            for (slot, label) in [(0usize, t("Główny skrót")), (1, t("Zapasowy skrót"))] {
                                 ui.label(RichText::new(label).font(bold(12.0)).color(muted_c()));
                                 ui.horizontal(|ui| {
                                     let hk = this.cfg.hotkeys[slot].clone();
-                                    if keycaps(ui, &hk, this.binding == Some(slot)).on_hover_text("Kliknij i wciśnij nowy skrót").clicked() {
+                                    if keycaps(ui, &hk, this.binding == Some(slot)).on_hover_text(t("Kliknij i wciśnij nowy skrót")).clicked() {
                                         let next = if this.binding == Some(slot) { None } else { Some(slot) };
                                         this.set_binding(next);
                                     }
@@ -1931,7 +1971,7 @@ impl WinApp {
                                         this.set_binding(None);
                                         this.save_now();
                                     }
-                                    if button(ui, g, "Wyczyść", None, egui::vec2(72.0, 30.0), Kind::Ghost).clicked() {
+                                    if button(ui, g, t("Wyczyść"), None, egui::vec2(72.0, 30.0), Kind::Ghost).clicked() {
                                         this.cfg.hotkeys[slot].clear();
                                         this.set_binding(None);
                                         this.save_now();
@@ -1939,23 +1979,23 @@ impl WinApp {
                                 });
                                 ui.add_space(4.0);
                             }
-                            if ui.link(RichText::new("PrtSc nie działa? Wyłącz go w ustawieniach Windows").size(12.5)).clicked() {
+                            if ui.link(RichText::new(t("PrtSc nie działa? Wyłącz go w ustawieniach Windows")).size(12.5)).clicked() {
                                 crate::platform::open_uri("ms-settings:easeofaccess-keyboard");
                             }
                         });
                     }
                     1 => {
-                        card(ui, g, "Zapis i schowek", a, |ui| {
+                        card(ui, g, t("Zapis i schowek"), a, |ui| {
                             ui.set_width(colw - 42.0);
-                            row(ui, "Kopiuj od razu", "po zaznaczeniu i po każdym rysunku", |ui| changed |= switch(ui, g, &mut this.cfg.auto_copy));
-                            row(ui, "Zapisuj automatycznie", "każdy wycinek trafia do folderu", |ui| changed |= switch(ui, g, &mut this.cfg.auto_save));
-                            ui.label(RichText::new("Folder na wycinki").font(bold(12.0)).color(muted_c()));
+                            row(ui, t("Kopiuj od razu"), t("po zaznaczeniu i po każdym rysunku"), |ui| changed |= switch(ui, g, &mut this.cfg.auto_copy));
+                            row(ui, t("Zapisuj automatycznie"), t("każdy wycinek trafia do folderu"), |ui| changed |= switch(ui, g, &mut this.cfg.auto_save));
+                            ui.label(RichText::new(t("Folder na wycinki")).font(bold(12.0)).color(muted_c()));
                             ui.horizontal(|ui| {
                                 let default = this.cfg.save_dir();
                                 if ui.add(egui::TextEdit::singleline(&mut this.cfg.save_dir).hint_text(default.display().to_string()).desired_width(ui.available_width() - 100.0).margin(egui::vec2(12.0, 9.0))).changed() {
                                     changed = true;
                                 }
-                                if button(ui, g, "Wybierz…", None, egui::vec2(90.0, 36.0), Kind::Normal).clicked() {
+                                if button(ui, g, t("Wybierz…"), None, egui::vec2(90.0, 36.0), Kind::Normal).clicked() {
                                     if let Some(p) = rfd::FileDialog::new().set_directory(&default).pick_folder() {
                                         this.cfg.save_dir = p.display().to_string();
                                         changed = true;
@@ -1965,9 +2005,9 @@ impl WinApp {
                         });
                     }
                     2 => {
-                        card(ui, g, "Wygląd i dźwięki", a, |ui| {
+                        card(ui, g, t("Wygląd i dźwięki"), a, |ui| {
                             ui.set_width(colw - 42.0);
-                            row(ui, "Dźwięki", "najechanie, kliknięcie, „ciach”", |ui| {
+                            row(ui, t("Dźwięki"), t("najechanie, kliknięcie, „ciach”"), |ui| {
                                 if switch(ui, g, &mut this.cfg.sounds) {
                                     sounds::set_enabled(this.cfg.sounds);
                                     if this.cfg.sounds {
@@ -1976,39 +2016,51 @@ impl WinApp {
                                     changed = true;
                                 }
                             });
-                            ui.label(RichText::new("Motyw").font(bold(12.0)).color(muted_c()));
+                            row(ui, t("Ekran powitalny"), t("logo Flint Studio przy otwieraniu okna"), |ui| changed |= switch(ui, g, &mut this.cfg.splash));
+                            ui.label(RichText::new(t("Motyw")).font(bold(12.0)).color(muted_c()));
                             ui.add_space(2.0);
                             if let Some(key) = theme_tiles(ui, g, &this.cfg.theme) {
                                 this.cfg.theme = key.to_string();
                                 theme::set_theme(key);
                                 apply_style(&ctx);
                                 this.g.grad = make_grad(&ctx);
-                                this.toast(format!("Motyw: {}", theme::current().name));
+                                this.toast(tf("Motyw: {}", &[&t(theme::current().name)]));
                                 changed = true;
                             }
-                            ui.label(RichText::new("Te same motywy co w Ferrnote — zmieniają też nakładkę do wycinania.").size(12.0).color(faint_c()));
+                            ui.label(RichText::new(t("Te same motywy co w Ferrnote — zmieniają też nakładkę do wycinania.")).size(12.0).color(faint_c()));
                         });
                     }
                     _ => {
-                        card(ui, g, "Ogólne", a, |ui| {
+                        card(ui, g, t("Ogólne"), a, |ui| {
                             ui.set_width(colw - 42.0);
-                            let mut auto = this.autostart;
-                            row(ui, "Uruchamiaj z Windows", "tylko program w tle, bez okna", |ui| {
-                                if switch(ui, g, &mut auto) {
-                                    match winutil::set_autostart(auto) {
-                                        Ok(()) => this.autostart = auto,
-                                        Err(e) => this.toast(format!("Nie udało się: {e}")),
+                            row(ui, t("Język"), t("polski albo angielski"), |ui| {
+                                for (key, name) in [("en", "English"), ("pl", "Polski")] {
+                                    let on = this.cfg.lang == key;
+                                    if chip(ui, g, name, None, on).clicked() && !on {
+                                        sounds::play(Sound::Click);
+                                        this.cfg.lang = key.to_string();
+                                        crate::i18n::set_lang(key);
+                                        changed = true;
                                     }
                                 }
                             });
-                            row(ui, "Ciche aktualizacje", "pobiera nowe wersje w tle", |ui| changed |= switch(ui, g, &mut this.cfg.auto_update));
+                            let mut auto = this.autostart;
+                            row(ui, t("Uruchamiaj z Windows"), t("tylko program w tle, bez okna"), |ui| {
+                                if switch(ui, g, &mut auto) {
+                                    match winutil::set_autostart(auto) {
+                                        Ok(()) => this.autostart = auto,
+                                        Err(e) => this.toast(tf("Nie udało się: {}", &[&e])),
+                                    }
+                                }
+                            });
+                            row(ui, t("Ciche aktualizacje"), t("pobiera nowe wersje w tle"), |ui| changed |= switch(ui, g, &mut this.cfg.auto_update));
                             ui.horizontal(|ui| {
-                                if button(ui, g, "Wyczyść historię", None, egui::vec2(150.0, 34.0), Kind::Normal).clicked() {
+                                if button(ui, g, t("Wyczyść historię"), None, egui::vec2(150.0, 34.0), Kind::Normal).clicked() {
                                     let _ = std::fs::remove_dir_all(config::history_dir());
                                     this.history.clear();
-                                    this.toast("Historia wyczyszczona");
+                                    this.toast(t("Historia wyczyszczona"));
                                 }
-                                if button(ui, g, "Zamknij całkowicie", None, egui::vec2(160.0, 34.0), Kind::Danger).on_hover_text("Wyłącza też skróty i ikonę przy zegarze").clicked() {
+                                if button(ui, g, t("Zamknij całkowicie"), None, egui::vec2(160.0, 34.0), Kind::Danger).on_hover_text(t("Wyłącza też skróty i ikonę przy zegarze")).clicked() {
                                     let _ = ipc::send("quit", Duration::from_secs(2));
                                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                                 }
@@ -2054,9 +2106,9 @@ impl WinApp {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                     self.last_scan = None;
                     if let Some(e) = r.strip_prefix("err ") {
-                        self.toast(format!("Nie udało się wyciąć: {e}"));
+                        self.toast(tf("Nie udało się wyciąć: {}", &[&e]));
                     } else if r == "busy" {
-                        self.toast("Wycinanie już trwa");
+                        self.toast(t("Wycinanie już trwa"));
                     }
                 }
                 Msg::Toast(s) => self.toast(s),
@@ -2093,6 +2145,89 @@ impl WinApp {
         }
         if self.dirty_at.is_some_and(|t| t.elapsed() > Duration::from_millis(700)) {
             self.save_now();
+        }
+    }
+
+    /// Ekran powitalny Flint Studio: znak wskakuje ze skrą, napis, potem znika.
+    /// Klik albo klawisz pomija.
+    fn splash_layer(&mut self, ctx: &egui::Context) {
+        let Some(mut start) = self.splash else { return };
+        // Odliczanie od chwili, gdy okno naprawdę się pokazało.
+        if ctx.cumulative_pass_nr() < 4 {
+            start = Instant::now();
+            self.splash = Some(start);
+        }
+        let skip = ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. })));
+        let mut age = start.elapsed().as_secs_f32();
+        if skip && age < SPLASH_LEN - 0.35 {
+            // Przeskocz od razu do znikania.
+            start -= Duration::from_secs_f32(SPLASH_LEN - 0.35 - age);
+            self.splash = Some(start);
+            age = SPLASH_LEN - 0.35;
+        }
+        if age >= SPLASH_LEN {
+            self.splash = None;
+            return;
+        }
+        ctx.request_repaint();
+        let r = ctx.content_rect();
+        // Całość znika w ostatnich 0.35 s.
+        let out = ((SPLASH_LEN - age) / 0.35).clamp(0.0, 1.0);
+        let out = out * out * (3.0 - 2.0 * out);
+        let area = egui::Area::new(Id::unique("flint-splash")).order(egui::Order::Foreground).fixed_pos(r.min).interactable(true);
+        let mut clicked = false;
+        area.show(ctx, |ui| {
+            let resp = ui.allocate_rect(r, Sense::click());
+            clicked = resp.clicked();
+            let p = ui.painter();
+            // Tło okna + łuna w kolorach Flint Studio.
+            p.rect_filled(r, 0.0, alpha(bg_c(), out));
+            let center = r.center() - egui::vec2(0.0, 34.0);
+            let k = ((age - 0.05) / 0.7).clamp(0.0, 1.0);
+            let pop = spring(k);
+            let violet = Color32::from_rgb(0x7c, 0x3a, 0xed);
+            let crimson = Color32::from_rgb(0xe1, 0x1d, 0x48);
+            let orb = |c: egui::Pos2, size: f32, col: Color32, a: f32| {
+                p.image(self.g.orb.id(), Rect::from_center_size(c, Vec2::splat(size)), UV, alpha(col, a * out));
+            };
+            orb(center + egui::vec2(-150.0, -40.0), 620.0 * (0.7 + 0.3 * ease(k)), violet, 0.55);
+            orb(center + egui::vec2(170.0, 80.0), 560.0 * (0.7 + 0.3 * ease(k)), crimson, 0.42);
+            orb(center, 300.0 * pop.max(0.0), Color32::from_rgb(0xff, 0x6a, 0xb0), 0.35);
+
+            // Znak Flint Studio.
+            let size = 220.0 * (0.55 + 0.45 * pop);
+            let rect = Rect::from_center_size(center, Vec2::splat(size));
+            p.image(self.flint_mark.id(), rect, UV, alpha(Color32::WHITE, ease(k * 1.6) * out));
+
+            // Iskra: błysk w punkcie skry (330,148 z 512) + odlatujące iskierki.
+            let spark = rect.min + egui::vec2(330.0, 148.0) / 512.0 * size;
+            let fl = ((age - 0.45) / 0.5).clamp(0.0, 1.0);
+            if fl > 0.0 && fl < 1.0 {
+                let a = (1.0 - fl) * out;
+                let flash = 1.0 - (fl * 2.0 - 1.0).abs();
+                p.image(self.g.orb.id(), Rect::from_center_size(spark, Vec2::splat(120.0 * flash + 20.0)), UV, alpha(Color32::WHITE, 0.8 * flash * out));
+                for i in 0..9 {
+                    let ang = -0.2 - i as f32 * 0.42 + (i as f32 * 1.7).sin() * 0.15;
+                    let dir = egui::vec2(ang.cos(), ang.sin());
+                    let dist = 18.0 + ease(fl) * (60.0 + 14.0 * (i % 3) as f32);
+                    let a0 = spark + dir * dist;
+                    let a1 = spark + dir * (dist - 10.0 - 6.0 * (1.0 - fl));
+                    let col = if i % 2 == 0 { Color32::from_rgb(0xff, 0xd6, 0xec) } else { Color32::from_rgb(0xff, 0x9a, 0xc8) };
+                    p.line_segment([a1, a0], Stroke::new(2.0, alpha(col, a)));
+                }
+            }
+
+            // Napisy.
+            let tk = ((age - 0.35) / 0.55).clamp(0.0, 1.0);
+            let ta = ease(tk) * out;
+            let y = rect.bottom() + 26.0 + (1.0 - ease(tk)) * 14.0;
+            p.text(egui::pos2(center.x, y), egui::Align2::CENTER_TOP, "Flint Studio", display(30.0), alpha(Color32::WHITE, ta));
+            let sk = ((age - 0.7) / 0.5).clamp(0.0, 1.0);
+            let sub = if crate::i18n::is_en() { "presents  ·  SnapCiach" } else { "przedstawia  ·  SnapCiach" };
+            p.text(egui::pos2(center.x, y + 46.0), egui::Align2::CENTER_TOP, sub, bold(14.0), alpha(muted_c(), ease(sk) * out));
+        });
+        if clicked && age < SPLASH_LEN - 0.35 {
+            self.splash = Some(start - Duration::from_secs_f32(SPLASH_LEN - 0.35 - age));
         }
     }
 
@@ -2163,6 +2298,7 @@ impl eframe::App for WinApp {
             }
         });
         self.toast_layer(&ctx);
+        self.splash_layer(&ctx);
         self.resize_edges(&ctx);
         // Tło delikatnie „płynie” (jak w Fernnote) — wolne odświeżanie, gdy okno jest aktywne.
         let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
@@ -2192,7 +2328,7 @@ pub fn run(restart: bool) {
         rfd::MessageDialog::new()
             .set_level(rfd::MessageLevel::Error)
             .set_title("SnapCiach")
-            .set_description(format!("Nie udało się otworzyć okna: {e}\n\nSkróty dalej działają w tle."))
+            .set_description(tf("Nie udało się otworzyć okna: {}\n\nSkróty dalej działają w tle.", &[&e]))
             .show();
     }
 }

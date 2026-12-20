@@ -139,6 +139,18 @@ pub enum TrayAction {
 #[cfg(windows)]
 pub struct Tray {
     _icon: tray_icon::TrayIcon,
+    #[cfg(windows)]
+    labels: Vec<(tray_icon::menu::MenuItem, &'static str)>,
+}
+
+impl Tray {
+    /// Po zmianie języka: nowe napisy w menu przy zegarze.
+    pub fn relabel(&self) {
+        #[cfg(windows)]
+        for (item, pl) in &self.labels {
+            item.set_text(crate::i18n::t(pl));
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -147,12 +159,12 @@ pub fn create_tray(on_action: impl Fn(TrayAction) + Send + Sync + 'static) -> Op
     use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
     let on_action = std::sync::Arc::new(on_action);
 
-    let open = MenuItem::new("Otwórz SnapCiach", true, None);
-    let snip = MenuItem::new("Wytnij", true, None);
-    let folder = MenuItem::new("Otwórz folder z wycinkami", true, None);
-    let settings = MenuItem::new("Ustawienia", true, None);
+    let open = MenuItem::new(crate::i18n::t("Otwórz SnapCiach"), true, None);
+    let snip = MenuItem::new(crate::i18n::t("Wytnij"), true, None);
+    let folder = MenuItem::new(crate::i18n::t("Otwórz folder z wycinkami"), true, None);
+    let settings = MenuItem::new(crate::i18n::t("Ustawienia"), true, None);
     let version = MenuItem::new(format!("SnapCiach {}", crate::update::VERSION), false, None);
-    let quit = MenuItem::new("Zamknij SnapCiach", true, None);
+    let quit = MenuItem::new(crate::i18n::t("Zamknij SnapCiach"), true, None);
     let menu = Menu::new();
     let (sep1, sep2) = (PredefinedMenuItem::separator(), PredefinedMenuItem::separator());
     let items: [&dyn IsMenuItem; 8] = [&open, &snip, &folder, &settings, &sep1, &version, &sep2, &quit];
@@ -190,7 +202,14 @@ pub fn create_tray(on_action: impl Fn(TrayAction) + Send + Sync + 'static) -> Op
         .with_icon(icon)
         .build()
         .ok()?;
-    Some(Tray { _icon: tray })
+    let labels = vec![
+        (open, "Otwórz SnapCiach"),
+        (snip, "Wytnij"),
+        (folder, "Otwórz folder z wycinkami"),
+        (settings, "Ustawienia"),
+        (quit, "Zamknij SnapCiach"),
+    ];
+    Some(Tray { _icon: tray, labels })
 }
 
 #[cfg(not(windows))]

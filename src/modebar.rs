@@ -1,5 +1,6 @@
 //! Tryby wycinania i pasek u góry ekranu (jak w Narzędziu Wycinanie).
 
+use crate::i18n::t;
 use crate::gfx::rounded_rect_path;
 use crate::theme::*;
 use tiny_skia::{FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Rect, Stroke, Transform};
@@ -30,19 +31,19 @@ impl SnipMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            SnipMode::Rect => "Prostokąt",
-            SnipMode::Window => "Okno",
-            SnipMode::Screen => "Cały ekran",
-            SnipMode::Free => "Odręczny",
+            SnipMode::Rect => t("Prostokąt"),
+            SnipMode::Window => t("Okno"),
+            SnipMode::Screen => t("Cały ekran"),
+            SnipMode::Free => t("Odręczny"),
         }
     }
 
     pub fn hint(self) -> &'static str {
         match self {
-            SnipMode::Rect => "Przeciągnij, aby zaznaczyć obszar  ·  Esc = anuluj",
-            SnipMode::Window => "Kliknij okno  ·  Esc = anuluj",
-            SnipMode::Screen => "Kliknij monitor  ·  Esc = anuluj",
-            SnipMode::Free => "Obrysuj kształt myszką  ·  Esc = anuluj",
+            SnipMode::Rect => t("Przeciągnij, aby zaznaczyć obszar  ·  Esc = anuluj"),
+            SnipMode::Window => t("Kliknij okno  ·  Esc = anuluj"),
+            SnipMode::Screen => t("Kliknij monitor  ·  Esc = anuluj"),
+            SnipMode::Free => t("Obrysuj kształt myszką  ·  Esc = anuluj"),
         }
     }
 }

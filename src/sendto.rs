@@ -136,7 +136,7 @@ mod win {
             Some(h) => h,
             None => {
                 if t.open.is_empty() {
-                    return Err(format!("{} nie jest uruchomiony", t.name));
+                    return Err(crate::i18n::tf("{} nie jest uruchomiony", &[&t.name]));
                 }
                 let _ = std::process::Command::new("explorer").arg(&t.open).spawn();
                 // Czekamy, aż okno/karta się pojawi (maks. ~10 s).
@@ -148,13 +148,13 @@ mod win {
                         break h;
                     }
                     if t0.elapsed() > Duration::from_secs(10) {
-                        return Err(format!("Nie znalazłem okna {} — wklej ręcznie Ctrl+V", t.name));
+                        return Err(crate::i18n::tf("Nie znalazłem okna {} — wklej ręcznie Ctrl+V", &[&t.name]));
                     }
                 }
             }
         };
         if !activate(hwnd) {
-            return Err(format!("Nie udało się przełączyć na {}", t.name));
+            return Err(crate::i18n::tf("Nie udało się przełączyć na {}", &[&t.name]));
         }
         std::thread::sleep(Duration::from_millis(250));
         paste();
@@ -167,5 +167,5 @@ pub fn send_to(target: &AppTarget) -> Result<(), String> {
     #[cfg(any(windows, feature = "wincheck"))]
     return win::send_to(target);
     #[cfg(not(any(windows, feature = "wincheck")))]
-    return Err(format!("Wysyłanie do {} działa tylko w Windows", target.name));
+    return Err(crate::i18n::tf("Wysyłanie do {} działa tylko w Windows", &[&target.name]));
 }

@@ -13,6 +13,7 @@ mod agent;
 mod config;
 mod fonts;
 mod gfx;
+mod i18n;
 mod icons;
 mod ipc;
 mod jobs;

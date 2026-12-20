@@ -2,6 +2,7 @@
 //! Wszystko leci po kolei w jednym wątku, więc np. wklejenie do Discorda zawsze
 //! dostaje już skopiowany obraz, a nakładka znika natychmiast.
 
+use crate::i18n::{t, tf};
 use crate::config::AppTarget;
 use image::RgbaImage;
 use std::path::{Path, PathBuf};
@@ -80,30 +81,30 @@ fn run(job: Job, clipboard: &mut Option<arboard::Clipboard>) {
         Save::No => {}
         Save::Auto(dir) => {
             if let Err(e) = std::fs::create_dir_all(dir).map_err(|e| e.to_string()).and_then(|_| save_png(&job.img, &dir.join(file_name()))) {
-                warn(&format!("Nie udało się zapisać wycinka:\n{e}"));
+                warn(&tf("Nie udało się zapisać wycinka:\n{}", &[&e]));
             }
         }
         Save::Ask(dir) => {
             let _ = std::fs::create_dir_all(dir);
             let picked = rfd::FileDialog::new()
-                .set_title("Zapisz wycinek — SnapCiach")
+                .set_title(t("Zapisz wycinek — SnapCiach"))
                 .set_directory(dir)
                 .set_file_name(file_name())
-                .add_filter("Obraz PNG", &["png"])
+                .add_filter(t("Obraz PNG"), &["png"])
                 .save_file();
             if let Some(mut path) = picked {
                 if path.extension().is_none_or(|e| !e.eq_ignore_ascii_case("png")) {
                     path.set_extension("png");
                 }
                 if let Err(e) = save_png(&job.img, &path) {
-                    warn(&format!("Nie udało się zapisać:\n{e}"));
+                    warn(&tf("Nie udało się zapisać:\n{}", &[&e]));
                 }
             }
         }
     }
     if let Some(target) = &job.send {
         if let Err(e) = crate::sendto::send_to(target) {
-            warn(&format!("{e}\n\nObraz jest w schowku — możesz go wkleić ręcznie (Ctrl+V)."));
+            warn(&tf("{}\n\nObraz jest w schowku — możesz go wkleić ręcznie (Ctrl+V).", &[&e]));
         }
     }
 }

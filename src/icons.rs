@@ -30,7 +30,7 @@ pub fn load(app: &AppTarget) -> Option<RgbaImage> {
 /// Dodaje własny obrazek: przycina do kwadratu (środek), zmniejsza do 128×128
 /// i zapisuje w %LOCALAPPDATA%\SnapCiach\ikony\wlasne. Zwraca ścieżkę do zapisania w ustawieniach.
 pub fn import_image(src: &std::path::Path, app_name: &str) -> Result<PathBuf, String> {
-    let img = image::open(src).map_err(|e| format!("nie da się otworzyć obrazka: {e}"))?.to_rgba8();
+    let img = image::open(src).map_err(|e| crate::i18n::tf("nie da się otworzyć obrazka: {}", &[&e]))?.to_rgba8();
     let side = img.width().min(img.height()).max(1);
     let x = (img.width() - side) / 2;
     let y = (img.height() - side) / 2;
