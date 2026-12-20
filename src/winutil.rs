@@ -168,6 +168,48 @@ mod imp {
         }
     }
 
+    struct FindMine {
+        title: String,
+        found: HWND,
+    }
+
+    unsafe extern "system" fn find_mine(hwnd: HWND, lparam: LPARAM) -> windows_sys::core::BOOL {
+        unsafe {
+            let f = &mut *(lparam as *mut FindMine);
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid != std::process::id() {
+                return 1;
+            }
+            let mut buf = [0u16; 256];
+            let n = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+            if n > 0 && String::from_utf16_lossy(&buf[..n as usize]) == f.title {
+                f.found = hwnd;
+                return 0;
+            }
+            1
+        }
+    }
+
+    /// Okno bez paska systemowego: zaokrąglone rogi Windows 11 i cienka obwódka w kolorze motywu.
+    pub fn style_own_window(title: &str, border: (u8, u8, u8)) -> bool {
+        use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
+        let mut f = FindMine { title: title.to_string(), found: std::ptr::null_mut() };
+        unsafe {
+            EnumWindows(Some(find_mine), &mut f as *mut FindMine as LPARAM);
+            if f.found.is_null() {
+                return false;
+            }
+            let round: i32 = DWMWCP_ROUND;
+            DwmSetWindowAttribute(f.found, DWMWA_WINDOW_CORNER_PREFERENCE as u32, &round as *const i32 as *const _, 4);
+            let dark: i32 = 1;
+            DwmSetWindowAttribute(f.found, DWMWA_USE_IMMERSIVE_DARK_MODE as u32, &dark as *const i32 as *const _, 4);
+            let color: u32 = border.0 as u32 | (border.1 as u32) << 8 | (border.2 as u32) << 16; // COLORREF = 0x00BBGGRR
+            DwmSetWindowAttribute(f.found, DWMWA_BORDER_COLOR as u32, &color as *const u32 as *const _, 4);
+        }
+        true
+    }
+
     /// Po nowej wersji: każ Windows odświeżyć ikony (przypięte na pasku zadań, menu Start).
     /// Windows trzyma je w pamięci podręcznej i sam nie zauważa, że plik programu się zmienił.
     pub fn refresh_shell_icons() {
@@ -212,6 +254,9 @@ mod imp {
     }
     pub fn migrate_autostart() {}
     pub fn refresh_shell_icons() {}
+    pub fn style_own_window(_title: &str, _border: (u8, u8, u8)) -> bool {
+        true
+    }
 }
 
 pub use imp::*;

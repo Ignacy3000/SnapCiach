@@ -686,6 +686,8 @@ struct WinApp {
     upd: Upd,
     show_notes: bool,
     agent_version: Option<String>,
+    /// Motyw, dla którego ustawiono już obwódkę okna (Windows 11).
+    styled_for: Option<String>,
     g: Gfx,
     mode_icons: Vec<(SnipMode, TextureHandle)>,
     nav_icons: [Option<TextureHandle>; 3],
@@ -822,6 +824,7 @@ impl WinApp {
             upd: Upd::Idle,
             show_notes: false,
             agent_version: None,
+            styled_for: None,
             g: make_gfx(ctx),
             mode_icons,
             nav_icons: [icon_texture(ctx, "nav-grid", draw_grid), icon_texture(ctx, "nav-send", draw_send), icon_texture(ctx, "nav-gear", draw_gear)],
@@ -1064,16 +1067,131 @@ impl WinApp {
         orb(r.left() + r.width() * 0.55 - 200.0 * s(34.0), r.top() + r.height() * 0.45 + 120.0 * s(31.0), 560.0, plum, 0.16);
     }
 
+    // ── Pasek tytułu (jak w Ferrnote) ───────────────────────────────────────
+
+    fn titlebar(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let full = ui.max_rect();
+        let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+        let bw = 46.0;
+        let controls = Rect::from_min_max(egui::pos2(full.right() - bw * 3.0, full.top()), full.max);
+
+        // Przeciąganie okna (cały pasek poza przyciskami), podwójny klik = maksymalizuj.
+        let drag_rect = Rect::from_min_max(full.min, egui::pos2(controls.left(), full.bottom()));
+        let drag = ui.interact(drag_rect, Id::unique("tytul-drag"), Sense::click_and_drag());
+        if drag.drag_started_by(egui::PointerButton::Primary) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+        }
+        if drag.double_clicked() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
+        }
+
+        let p = ui.painter().clone();
+        // Logo i nazwa.
+        let lr = Rect::from_center_size(egui::pos2(full.left() + 27.0, full.center().y), Vec2::splat(20.0));
+        p.add(egui::epaint::RectShape::filled(lr, 5.0, Color32::WHITE).with_texture(self.logo.id(), UV));
+        p.text(egui::pos2(lr.right() + 9.0, full.center().y), egui::Align2::LEFT_CENTER, "SnapCiach", display(13.5), alpha(text_c(), 0.92));
+
+        // Pole na środku (jak wyszukiwarka w Ferrnote) — skrót do wycinania.
+        let pw = (full.width() * 0.34).clamp(260.0, 560.0);
+        let pill = Rect::from_center_size(egui::pos2(full.center().x, full.center().y + 1.0), egui::vec2(pw, 28.0));
+        let presp = ui.interact(pill, Id::unique("tytul-pill"), Sense::click());
+        hover_sound(ui, &presp);
+        let h = ctx.animate_bool_with_time(presp.id, presp.hovered(), 0.25);
+        glow(&p, pill, 14.0, c(theme::accent_light()), 0.35 * h);
+        p.rect_filled(pill, 14.0, Color32::from_white_alpha((6.0 + 8.0 * h) as u8));
+        let acc = theme::current().acc;
+        p.rect_stroke(pill, 14.0, Stroke::new(1.0, Color32::from_rgba_unmultiplied(acc.0, acc.1, acc.2, (80.0 + 70.0 * h) as u8)), egui::StrokeKind::Inside);
+        if let Some(sc) = &self.scissors {
+            let ir = Rect::from_center_size(egui::pos2(pill.left() + 18.0, pill.center().y), Vec2::splat(13.0));
+            p.image(sc.id(), ir, UV, mix(faint_c(), hot_c(), h));
+        }
+        let hint = if self.snipping { "Wycinam…".to_string() } else { format!("Wytnij  ·  {}", self.hotkeys_text()) };
+        p.text(egui::pos2(pill.left() + 32.0, pill.center().y), egui::Align2::LEFT_CENTER, hint, FontId::proportional(12.5), mix(faint_c(), text_c(), h));
+        if presp.on_hover_text("Kliknij, żeby wyciąć").clicked() && !self.snipping {
+            sounds::play(Sound::Click);
+            self.snip(&ctx);
+        }
+
+        // Przyciski okna: minimalizuj, maksymalizuj, zamknij.
+        for (i, kind) in [0u8, 1, 2].into_iter().enumerate() {
+            let r = Rect::from_min_size(egui::pos2(controls.left() + i as f32 * bw, full.top()), egui::vec2(bw, full.height()));
+            let resp = ui.interact(r, Id::unique(("okno-btn", i)), Sense::click());
+            let h = ctx.animate_bool_with_time(resp.id, resp.hovered(), 0.15);
+            let bgc = if kind == 2 { Color32::from_rgba_unmultiplied(225, 29, 72, (230.0 * h) as u8) } else { Color32::from_white_alpha((20.0 * h) as u8) };
+            if h > 0.0 {
+                p.rect_filled(r, 0.0, bgc);
+            }
+            let col = if kind == 2 { mix(muted_c(), Color32::WHITE, h) } else { mix(muted_c(), text_c(), h) };
+            let st = Stroke::new(1.1, col);
+            let cc = r.center();
+            match kind {
+                0 => {
+                    p.hline((cc.x - 5.0)..=(cc.x + 5.0), cc.y, st);
+                }
+                1 => {
+                    if maximized {
+                        p.rect_stroke(Rect::from_center_size(cc + egui::vec2(-1.5, 1.5), Vec2::splat(8.0)), 1.5, st, egui::StrokeKind::Middle);
+                        p.line_segment([cc + egui::vec2(-1.0, -4.0), cc + egui::vec2(4.0, -4.0)], st);
+                        p.line_segment([cc + egui::vec2(4.0, -4.0), cc + egui::vec2(4.0, 1.0)], st);
+                    } else {
+                        p.rect_stroke(Rect::from_center_size(cc, Vec2::splat(10.0)), 1.5, st, egui::StrokeKind::Middle);
+                    }
+                }
+                _ => {
+                    p.line_segment([cc + egui::vec2(-5.0, -5.0), cc + egui::vec2(5.0, 5.0)], st);
+                    p.line_segment([cc + egui::vec2(5.0, -5.0), cc + egui::vec2(-5.0, 5.0)], st);
+                }
+            }
+            if resp.clicked() {
+                match kind {
+                    0 => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
+                    1 => ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized)),
+                    _ => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                }
+            }
+        }
+    }
+
+    /// Zmiana rozmiaru okna od krawędzi (okno nie ma systemowej ramki).
+    fn resize_edges(&self, ctx: &egui::Context) {
+        if ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
+            return;
+        }
+        let Some(pos) = ctx.pointer_hover_pos() else { return };
+        let r = ctx.content_rect();
+        let m = 6.0;
+        let (l, rt, t, b) = (pos.x - r.left() < m, r.right() - pos.x < m, pos.y - r.top() < m, r.bottom() - pos.y < m);
+        use egui::viewport::ResizeDirection as D;
+        let dir = match (l, rt, t, b) {
+            (true, _, true, _) => Some(D::NorthWest),
+            (_, true, true, _) => Some(D::NorthEast),
+            (true, _, _, true) => Some(D::SouthWest),
+            (_, true, _, true) => Some(D::SouthEast),
+            (true, ..) => Some(D::West),
+            (_, true, ..) => Some(D::East),
+            (_, _, true, _) => Some(D::North),
+            (_, _, _, true) => Some(D::South),
+            _ => None,
+        };
+        let Some(dir) = dir else { return };
+        let icon = match dir {
+            D::West | D::East => egui::CursorIcon::ResizeHorizontal,
+            D::North | D::South => egui::CursorIcon::ResizeVertical,
+            D::NorthWest | D::SouthEast => egui::CursorIcon::ResizeNwSe,
+            D::NorthEast | D::SouthWest => egui::CursorIcon::ResizeNeSw,
+        };
+        ctx.set_cursor_icon(icon);
+        if ctx.input(|i| i.pointer.primary_pressed()) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::BeginResize(dir));
+        }
+    }
+
     // ── Menu po lewej ───────────────────────────────────────────────────────
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            ui.add(egui::Image::new(&self.logo).fit_to_exact_size(Vec2::splat(22.0)).corner_radius(6));
-            ui.label(RichText::new("SnapCiach").font(display(14.0)).color(alpha(text_c(), 0.9)));
-        });
-        ui.add_space(14.0);
+        ui.add_space(6.0);
 
         let items = [(View::Snips, "Wycinki", 0usize), (View::Send, "Wyślij do", 1), (View::Settings, "Ustawienia", 2)];
         let item_h = 44.0;
@@ -2013,13 +2131,26 @@ impl eframe::App for WinApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.backdrop(&ctx);
+        // Rogi i obwódka okna (Windows 11) — po pierwszych klatkach, gdy okno już istnieje.
+        if self.styled_for.as_deref() != Some(theme::current().key) && ctx.cumulative_pass_nr() > 2 {
+            let l = theme::current().line;
+            let border = theme::mix(theme::window_bg(), l, 0.22);
+            if winutil::style_own_window(WINDOW_TITLE, border) {
+                self.styled_for = Some(theme::current().key.to_string());
+            }
+        }
+        egui::Panel::top("pasek-tytulu")
+            .exact_size(44.0)
+            .show_separator_line(false)
+            .frame(egui::Frame::new())
+            .show(ui, |ui| self.titlebar(ui));
         egui::Panel::left("menu")
             .resizable(false)
             .exact_size(236.0)
             .show_separator_line(false)
-            .frame(egui::Frame::new().inner_margin(egui::Margin { left: 14, right: 14, top: 14, bottom: 16 }))
+            .frame(egui::Frame::new().inner_margin(egui::Margin { left: 14, right: 14, top: 4, bottom: 16 }))
             .show(ui, |ui| self.sidebar(ui));
-        egui::CentralPanel::default().frame(egui::Frame::new().inner_margin(egui::Margin { left: 22, right: 30, top: 12, bottom: 22 })).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::new().inner_margin(egui::Margin { left: 22, right: 30, top: 0, bottom: 22 })).show(ui, |ui| {
             // Przejście widoku: wjazd od dołu + pojawianie się.
             let a = ease(self.view_at.elapsed().as_secs_f32() / 0.5);
             if a < 1.0 {
@@ -2032,6 +2163,7 @@ impl eframe::App for WinApp {
             }
         });
         self.toast_layer(&ctx);
+        self.resize_edges(&ctx);
         // Tło delikatnie „płynie” (jak w Fernnote) — wolne odświeżanie, gdy okno jest aktywne.
         let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
         ctx.request_repaint_after(Duration::from_millis(if focused { 60 } else { 500 }));
@@ -2046,7 +2178,14 @@ pub fn run(restart: bool) {
     };
     let icon = egui::IconData { rgba: crate::platform::app_icon_rgba(64), width: 64, height: 64 };
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title(WINDOW_TITLE).with_inner_size([1240.0, 760.0]).with_min_inner_size([1000.0, 600.0]).with_icon(icon),
+        viewport: egui::ViewportBuilder::default()
+            .with_title(WINDOW_TITLE)
+            .with_inner_size([1240.0, 760.0])
+            .with_min_inner_size([1000.0, 600.0])
+            .with_icon(icon)
+            // Własny pasek tytułu w stylu Ferrnote zamiast systemowego.
+            .with_decorations(false)
+            .with_resizable(true),
         ..Default::default()
     };
     if let Err(e) = eframe::run_native(WINDOW_TITLE, options, Box::new(|cc| Ok(Box::new(WinApp::new(cc))))) {

@@ -1,5 +1,10 @@
 # Zmiany w SnapCiach
 
+## 0.7.1
+- Własny górny pasek okna w stylu Ferrnote zamiast systemowego: logo, pole „Wytnij” na środku, cienkie przyciski okna
+- Przeciąganie za pasek, podwójny klik maksymalizuje, zmiana rozmiaru od krawędzi
+- Zaokrąglone rogi i cienka obwódka w kolorze motywu (Windows 11)
+
 ## 0.7.0
 - Wybór kolorów jak w Ferrnote: te same 10 motywów (Ferrnote, Ocean, Las, Zachód słońca, Wiśnia, Zorza, Neon, Grafit, Księżniczka, Złoto) w kafelkach z podglądem
 - Motyw zmienia całe okno (tło, poświatę, karty, tekst) i nakładkę do wycinania
